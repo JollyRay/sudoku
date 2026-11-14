@@ -136,6 +136,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 ASGI_APPLICATION = "sudoku.asgi.application"
 REDIS_HOST = os.environ.get('REDIS_HOST', '127.0.0.1')
+BUNKER_REDIS_URL = os.environ.get('BUNKER_REDIS_URL', f'redis://{REDIS_HOST}:6379/2')
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",

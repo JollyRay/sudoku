@@ -1,106 +1,112 @@
-import json
-import logging
-from random import choices, randint, random
-from typing import Any, Dict, Optional, Tuple
-from django.db.models import (
-    CharField,
-    ManyToManyField,
-    Manager,
-    Model,
-    IntegerField,
-    TextChoices,
-    JSONField,
+"""Weighted catalogs of character attributes and shared scenarios."""
+
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator
+from django.db import models
+
+from bunker.utils.enums import CharacterAttributeType
+from bunker.utils.validators import (
+    ATTRIBUTE_RESULT_LIMIT,
+    ATTRIBUTE_TEMPLATE_LIMIT,
+    SCENARIO_RESULT_LIMIT,
+    SCENARIO_TEMPLATE_LIMIT,
+    validate_template,
 )
 
-from bunker.stub import ExtraParam
 
-# Create your models here.
+def _validate_catalog_write(instance: models.Model, using: str | None, update_fields) -> None:
+    """Validate the actual database result of a full or partial catalog save."""
+    if update_fields is not None and not instance._state.adding:
+        if not update_fields:
+            return
+        stored = type(instance).objects.using(using or instance._state.db).get(pk=instance.pk)
+        for name in update_fields:
+            field = instance._meta.get_field(name)
+            setattr(stored, field.attname, getattr(instance, field.attname))
+        stored.full_clean()
+    else:
+        instance.full_clean()
 
-logger = logging.getLogger(__name__)
+
+class Parameter(models.Model):
+    """An attribute template with an explicit probability weight."""
+
+    attribute_type = models.CharField(max_length=32, choices=CharacterAttributeType.choices, db_index=True)
+    name = models.TextField(validators=[MaxLengthValidator(ATTRIBUTE_TEMPLATE_LIMIT)])
+    arguments = models.JSONField(default=dict, blank=True)
+    weight = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["attribute_type", "name"],
+                name="bunker_parameter_type_name_unique",
+            ),
+            models.CheckConstraint(
+                check=models.Q(attribute_type__in=CharacterAttributeType.values),
+                name="bunker_parameter_type_valid",
+            ),
+        ]
+
+    def clean(self) -> None:
+        """Validate catalog input from admin forms, saves and data loading."""
+        super().clean()
+        try:
+            validate_template(
+                self.name,
+                self.arguments,
+                max_length=ATTRIBUTE_TEMPLATE_LIMIT,
+                max_rendered_length=ATTRIBUTE_RESULT_LIMIT,
+            )
+        except ValidationError as exc:
+            raise ValidationError({"arguments": exc.messages}) from exc
+
+    def save(self, force_insert=False, force_update=False, using=None, update_fields=None) -> None:
+        """Reject invalid catalog data before writing it to the database."""
+        update_fields = frozenset(update_fields) if update_fields is not None else None
+        _validate_catalog_write(self, using, update_fields)
+        super().save(
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=update_fields,
+        )
+
+    def __str__(self) -> str:
+        return f"{self.get_attribute_type_display()}: {self.name} (вес {self.weight})"
 
 
-class Tag(Model):
-    name = CharField(
-        max_length=100,
-        unique=True,
-    )
-    
+class Scenario(models.Model):
+    """A shared room scenario, rendered once when starting a round."""
+
+    name = models.CharField(max_length=200, unique=True)
+    template = models.TextField(validators=[MaxLengthValidator(SCENARIO_TEMPLATE_LIMIT)])
+    arguments = models.JSONField(default=dict, blank=True)
+    weight = models.PositiveIntegerField(default=1)
+
+    def clean(self) -> None:
+        """Validate the complete scenario before it can enter the catalog."""
+        super().clean()
+        try:
+            validate_template(
+                self.template,
+                self.arguments,
+                max_length=SCENARIO_TEMPLATE_LIMIT,
+                max_rendered_length=SCENARIO_RESULT_LIMIT,
+            )
+        except ValidationError as exc:
+            raise ValidationError({"arguments": exc.messages}) from exc
+
+    def save(self, force_insert=False, force_update=False, using=None, update_fields=None) -> None:
+        """Reject invalid catalog data before writing it to the database."""
+        update_fields = frozenset(update_fields) if update_fields is not None else None
+        _validate_catalog_write(self, using, update_fields)
+        super().save(
+            force_insert=force_insert,
+            force_update=force_update,
+            using=using,
+            update_fields=update_fields,
+        )
+
     def __str__(self) -> str:
         return self.name
-    
-    class Meta:
-        ordering = ['name']
-
-
-class ColumnType(TextChoices):
-    LIVING_CREATURE = 'l', 'living_creature'
-    PHYSIQUE = 'y', 'physique'
-    TRAIT = 't', 'trait'
-    PROFESSION = 'p', 'profession'
-    HEALTH = 'h', 'health'
-    ENTHUSIASM = 'e', 'enthusiasm'
-    FEAR = 'f', 'fear'
-    INVENTORY = 'i', 'inventory'
-    BACKPACK = 'b', 'backpack'
-    ADDITIONAL_INFORMATION = 'a', 'additional_information'
-
-
-class ParameterManager(Manager['Parameter']):
-    def random(self, column_type: ColumnType | str) -> Tuple[str, Optional[str]]:
-        query = self.filter(column_type=column_type).values('id', 'weight')
-        prama_weight = [row['weight'] for row in query]
-        ids = [row['id'] for row in query]
-
-        random_id = choices(ids, weights=prama_weight, k=1)[0]
-        select_param = self.get(id=random_id)
-        return select_param.title, select_param.extra_param
-
-    def get_character_set(self, deep: int = 0) -> dict[str, str]:
-        try: 
-            character_set: dict[str, str] = {}
-            for column_type, display_name in ColumnType.choices:
-                params = self.random(column_type=column_type)
-                title: str = params[0]
-                extra_param: Dict[str, ExtraParam] = {} if params[1] is None else json.loads(params[1])
-                format_dict: Dict[str, Any] = {}
-                for key, extra in extra_param.items():
-                    if 'min_value' in extra and 'max_value' in extra:
-                        format_dict[key] = randint(extra['min_value'], extra['max_value'])
-                    elif 'choices' in extra:
-                        format_dict[key] = choices(extra['choices'], k=1)[0]
-                character_set[display_name] = title.format(**format_dict)
-        except Exception as e:
-            logger.error(f"Error generating character set: {e}")
-            return self.get_character_set(deep=deep + 1) if deep < 5 else {}
-        return character_set
-
-
-class Parameter(Model):
-    objects: ParameterManager = ParameterManager()
-    title = CharField(
-        max_length=100,
-        blank=False,
-        null=False,
-        unique=True,
-    )
-    column_type = CharField(
-        max_length=1,
-        choices=ColumnType.choices,
-        null=False,
-    )
-    tags = ManyToManyField(
-        Tag,
-        related_name='parameter',
-        blank=True,
-    )
-    weight = IntegerField(
-        blank=False,
-        null=False,
-    )
-    extra_param = JSONField(
-        null=True,
-    )
-
-    def __str__(self) -> str:
-        return f'{self.title} - {self.get_column_type_display()} - Wight({self.weight})' # pyright: ignore[reportAttributeAccessIssue]
-

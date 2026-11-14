@@ -10,7 +10,7 @@
 
 **Spec:** [Требования и решения](../specs/2026-11-14-bunker-rebuild.md).
 
-План основан на `refs/heads/bunker` = `2cb09ab`. При анализе была активна `voice`; после утверждения плана выполнено переключение на `bunker`. Task 1 реализован и принят пользователем; Task 2–6 не начаты. По прямой инструкции пользователя каждый следующий Task начинается только после его валидации предыдущего. Работа выполняется самостоятельно в текущем чате; указанные в шаблонном заголовке superpowers-навыки в установленном наборе отсутствуют.
+План основан на `refs/heads/bunker` = `2cb09ab`. При анализе была активна `voice`; после утверждения плана выполнено переключение на `bunker`. Task 1 принят и закоммичен (c3d38be); замечания Task 2 исправлены и проверены запрошенным субагентом; пользователь разрешил Task 3. Task 3 реализован и ожидает валидации; Task 4–6 не начаты. Каждый следующий Task начинается только после пользовательской валидации предыдущего. Указанные в шаблонном заголовке superpowers-навыки в установленном наборе отсутствуют.
 
 ## Global Constraints
 
@@ -37,7 +37,7 @@
 | Каркас | AppConfig, URLs, ASGI, admin, два шаблона, static | Сохранить точки подключения и файлы, заменить прикладное содержимое |
 | Модели | Parameter: title, column_type, tags, weight, extra_param; Tag | Адаптировать Parameter, удалить Tag/связь через миграции; добавить Scenario |
 | Генерация | Выбор с весами, неявные min/max/choices, json.loads(JSONField), повтор всех ошибок | Новый строгий формат gap_type, отдельные методы, проверяемые ошибки |
-| Consumer | Семь kind-команд, логика Redis и игры перемешана | Один тонкий consumer, services/state/projections/protocol |
+| Consumer | Семь kind-команд, логика Redis и игры перемешана | Методы команд AsyncWebsocketConsumer с отдельными проверками; Redis/проекции в utils |
 | Сценарий | `story: {}` | Справочник, генерация, хранение, отображение |
 | Игрок | Cookie nick, списки Redis, дубли вкладок | Серверная сессия, стабильный UUID, отдельная видимость соединений |
 | UI | Админ-панель, раскрытие, карточки/таблица, кража | Сценарий + две таблицы, четыре админских операции, русский UI, reconnect |
@@ -49,11 +49,11 @@
 
 | Файлы | Ответственность |
 |---|---|
-| `bunker/models.py`, `bunker/enums.py`, `bunker/admin.py` | Справочники, типы, редактирование и валидация в admin |
-| `bunker/validators.py`, `bunker/generation.py`, `bunker/exceptions.py` | Формат аргументов, взвешенный выбор, форматирование и ошибки |
-| `bunker/types.py`, `bunker/state.py` | Типы состояния, Redis CAS/TTL, revision и дедупликация |
-| `bunker/services.py`, `bunker/projections.py` | Игровые операции и видимость данных конкретного игрока |
-| `bunker/protocol.py`, `bunker/consumers.py`, `bunker/routing.py` | Проверка входящих сообщений, диспетчеризация и доставка |
+| `bunker/models.py`, `bunker/utils/enums.py`, `bunker/admin.py` | Справочники, типы, редактирование и валидация в admin |
+| `bunker/utils/{validators,generation,exceptions}.py` | Формат аргументов, взвешенный выбор, форматирование и ошибки |
+| `bunker/utils/{types,state}.py` | Типы состояния, Redis CAS/TTL, revision и дедупликация |
+| `bunker/consumers.py`, `bunker/utils/{commands,projections}.py` | Реестр/методы игровых команд и видимость данных конкретного игрока |
+| `bunker/utils/protocol.py`, `bunker/consumers.py`, `bunker/routing.py` | Проверка входящих сообщений, диспетчеризация и доставка |
 | `bunker/forms.py`, `bunker/views.py`, `bunker/urls.py` | Независимый от game вход и серверная сессия |
 | `bunker/templates/bunker/{hub,lobby}.html` | Две страницы на существующем base.html |
 | `bunker/static/bunker/js/{socket,room}.js`, `bunker/static/bunker/css/bunker-style.css` | Подключение/контракт и отображение снимка |
@@ -72,7 +72,7 @@
 | Поле | Тип и правила |
 |---|---|
 | `id` | BigAutoField |
-| `attribute_type` | CharField(32), AttributeType(TextChoices), индекс |
+| `attribute_type` | CharField(32), CharacterAttributeType(TextChoices), индекс |
 | `name` | TextField; непустой текст-шаблон, максимум 2000 символов на уровне валидации |
 | `arguments` | JSONField(default=dict, blank=True), только объект |
 | `weight` | PositiveIntegerField(default=1), 0 исключает из генерации |
@@ -102,13 +102,13 @@
 ```text
 validate_template(template: str, arguments: dict) -> None  # ValidationError
 render_template(template: str, arguments: dict, *, rng: Random | None = None) -> str
-generate_attribute(attribute_type: AttributeType, *, rng: Random | None = None) -> str
+generate_attribute(attribute_type: CharacterAttributeType, *, rng: Random | None = None) -> str
 generate_character(*, rng: Random | None = None) -> dict[str, str]
 generate_scenario(*, rng: Random | None = None) -> GeneratedScenario
 GeneratedScenario = {template_id: int, name: str, text: str}
 ```
 
-Выбор из всех подходящих записей с положительными весами — пропорционально weight. Генератор персонажа загружает кандидатов пакетно, группирует по типу и возвращает ровно десять готовых строк. Ошибки `NO_CANDIDATES`/`INVALID_TEMPLATE` не подавляются рекурсивными повторениями. Model.clean, admin и seed используют одни валидаторы; генератор также защищается от некорректных записей, созданных в обход form validation.
+Выбор из всех подходящих записей с положительными весами — пропорционально weight. Генератор персонажа загружает кандидатов одним запросом и группирует через itertools.groupby с сортировкой по типу. Возвращает ровно десять готовых строк либо `NO_CANDIDATES`. По замечанию пользователя валидация выполняется на входе в БД: Model.clean/save, admin и будущий seed используют общий validators.py; генерация не проверяет каталог повторно. Bulk-записи требуют явной валидации до вызова ORM.
 
 ## Состояние комнаты и правила доступа
 
@@ -193,15 +193,15 @@ HTTP: `GET/POST /bunker/hub` (вход/создание сессии, CSRF); `GE
 
 ## Task 2: Справочники, миграции и взвешенная генерация
 
-**Files:** `bunker/{models,enums,validators,generation,exceptions,admin}.py`, `bunker/migrations/*`, `.gitignore`, `bunker/tests/{test_models,test_generation,test_migrations}.py`; удалить `bunker/stub.py`.
+**Files:** `bunker/{models,admin}.py`, `bunker/utils/{enums,validators,generation,exceptions}.py`, `bunker/migrations/*`, `.gitignore`, `bunker/tests/test_migrations.py`; удалить `bunker/stub.py`. По замечанию пользователя `test_models.py` и `test_generation.py` удалены после исходной проверки.
 
 **Interfaces:** модели/подписи/сигнатуры из раздела «Модели и генератор».
 
-- [ ] Сверить на копии БД таблицы и django_migrations с локальными 0001–0004. Проверить каждый dependency; включить подтверждённые исходные миграции в Git исключением `!bunker/migrations/*.py`. Не генерировать вторую 0001 поверх применённой схемы.
-- [ ] Добавить следующую миграцию: RenameField, расширение enum-кода, преобразование кодов l/y/t/p/h/e/f/i/b/a, преобразование JSON `{min_value,max_value}` → range и `{choices}` → select. JSON-строку распарсить один раз, dict принять напрямую, null → {}. Неисправимые записи перечислить по id и остановиться до изменения схемы/данных; исправление выполнять явно на копии.
-- [ ] Сохранить существующие id/веса/названия. Удалить tags/Tag штатной миграцией, добавить Scenario и ограничения. Нулевые веса не превращать молча в положительные; для демонстрации предназначен отдельный seed.
-- [ ] Написать тесты валидатора, выбора с весами, готовой строки и полного персонажа; затем реализовать общий форматтер и генератор без рекурсивного fallback.
-- [ ] Проверить admin list_filter по типу, отображение веса и понятные ошибки JSON/шаблонов при сохранении.
+- [x] Сверить на копии БД таблицы и django_migrations с локальными 0001–0004. Проверить каждый dependency; включить подтверждённые исходные миграции в Git общим исключением `!**/migrations/*.py`. Не генерировать вторую 0001 поверх применённой схемы.
+- [x] Добавить следующую миграцию: RenameField, расширение enum-кода, преобразование кодов l/y/t/p/h/e/f/i/b/a, преобразование JSON `{min_value,max_value}` → range и `{choices}` → select. JSON-строку распарсить один раз, dict принять напрямую, null → {}. Неисправимые записи перечислить по id и остановиться до изменения схемы/данных; исправление выполнять явно на копии.
+- [x] Сохранить существующие id/веса/названия. Удалить tags/Tag штатной миграцией, добавить Scenario и ограничения. Нулевые веса не превращать молча в положительные; для демонстрации предназначен отдельный seed.
+- [x] Написать тесты валидатора, выбора с весами, готовой строки и полного персонажа; затем реализовать общий форматтер и генератор без рекурсивного fallback.
+- [x] Проверить admin list_filter по типу, отображение веса и понятные ошибки JSON/шаблонов при сохранении.
 
 Примеры ключевых утверждений тестов:
 
@@ -210,35 +210,35 @@ HTTP: `GET/POST /bunker/hub` (вход/создание сессии, CSRF); `GE
 assert render_template("Врач", {}, rng=Random(1)) == "Врач"
 assert render_template("{years}", {"years": {"gap_type": "range", "min": 7, "max": 7}}, rng=Random(1)) == "7"
 # test_character_is_complete: при заполненном справочнике
-assert set(generate_character(rng=Random(1))) == set(AttributeType.values)
+assert set(generate_character(rng=Random(1))) == set(CharacterAttributeType.values)
 ```
 
-`test_weights_are_forwarded_to_selection` проверяет кандидатов и веса `[1, 9]` через внедрённый rng, без хрупкого статистического порога. `test_zero_weight_is_never_selected`, `test_no_positive_candidates`, `test_invalid_placeholder`, `test_json_object_not_double_decoded` покрывают ошибки. MigrationExecutor проверяет чистую установку и переход с 0004 с сохранением id/weight/форматирования.
+Исходные проверки покрывали кандидатов и веса `[1, 9]` через внедрённый rng, пустой каталог и неверные шаблоны. Соответствующие файлы тестов удалены по запросу пользователя. Сохранённые MigrationExecutor-проверки покрывают чистую установку и переход с 0004 с сохранением id/weight/форматирования.
 
-Проверка: `python manage.py test bunker.tests.test_models bunker.tests.test_generation bunker.tests.test_migrations --settings=bunker.tests.settings` → PASS; `python manage.py makemigrations bunker --check --dry-run --settings=bunker.tests.settings` → No changes detected. Коммит: `feat: add weighted bunker templates and generation`.
+Проверка после замечаний: оставшийся набор `bunker.tests` → 14/14 PASS; `makemigrations bunker --check --dry-run` → No changes detected; Django check и Ruff E/F/I нового кода PASS. Миграция копии рабочей БД сохранила все 11 id/названий/весов и дала персонажа из 10 характеристик. Субагент проверил исправление двух багов частичного save/update_fields. Рабочая БД не изменена. [Инструкция валидации](../../bunker/step-2.md). Коммит Task 2 пока не создан.
 
 ## Task 3: Состояние и игровые операции
 
-**Files:** `bunker/{types,state,services,projections}.py`, `sudoku/settings.py`, `bunker/tests/{test_state,test_services,test_projections}.py`.
+**Files:** `bunker/consumers.py`, `bunker/utils/{commands,types,state,projections,exceptions}.py`, `sudoku/settings.py`, `docs/bunker/step-3.md`. По замечаниям пользователя сервис заменён методами consumer, а утилитарные файлы перенесены в utils. Проверки выполнены временными скриптами на отдельном Redis; постоянные тестовые файлы в этом шаге не добавлялись.
 
-**Interfaces:** асинхронные `RoomRepository.get(room_id)`, `create_or_join(room_id, player_id, nick, connection_id, expected_instance_id=None)`, `mutate(...)`; асинхронный `execute_command(room_id, actor_id, command) -> CommandResult`; чистый синхронный `project_room(room, viewer_id) -> RoomSnapshot`. Генератор ORM вызывается через database_sync_to_async.
+**Interfaces:** асинхронные `RoomRepository.get(room_id)`, `create_or_join(...)`, `mutate(...)`; `BunkerConsumer.join_room/snapshot/ping_room/leave_room/execute_command`. Идентификаторы участника/экземпляра/соединения берутся из контекста consumer; диспетчер выбирает обработчик по имени команды. Чистый синхронный `project_room(room, viewer_id)` возвращает персональный снимок. Генератор ORM вызывается через database_sync_to_async. Точные сигнатуры и примеры — [step-3.md](../../bunker/step-3.md).
 
-- [ ] Реализовать lazy Redis-подключение с собственным namespace/config, один документ, CAS, TTL, revision, журнал последних request_id; без общего RedisClient и без сетевых операций на импорте.
-- [ ] Реализовать первый вход/reconnect, учёт соединений и сохранение игрока после disconnect. Первый host определяется в той же атомарной записи, что добавляет игрока.
-- [ ] Добавить `test_expired_room_is_not_recreated_by_reconnect` и `test_room_code_reuse_does_not_restore_old_membership`: старый instance_id не создаёт комнату и не присоединяет игрока к новой автоматически.
-- [ ] Реализовать генерацию раунда/карточки позднего участника, swap, replace, set_eliminated, set_revealed по спецификации; проверки прав и принадлежности игроков выполняются в сервисе.
-- [ ] Реализовать персональную проекцию, включая пустое состояние до генерации.
-- [ ] Проверить атомарность при ошибке генерации, при конкурентных командах и повторе request_id; отсутствие второго host при одновременном входе. Redis-интеграцию запускать на выделенном экземпляре, а не на БД приложения.
+- [x] Реализовать lazy Redis-подключение с собственным namespace/config, один документ, CAS, TTL, revision, журнал последних request_id; без общего RedisClient и без сетевых операций на импорте.
+- [x] Реализовать первый вход/reconnect, учёт соединений и сохранение игрока после disconnect. Первый host определяется в той же атомарной записи, что добавляет игрока.
+- [x] Проверить истечение комнаты и повторное использование кода: старый instance_id не создаёт комнату и не присоединяет игрока к новой автоматически.
+- [x] Реализовать генерацию раунда/карточки позднего участника, swap, replace, set_eliminated, set_revealed по спецификации; проверки прав и принадлежности игроков выполняются в обработчиках consumer.
+- [x] Реализовать персональную проекцию, включая пустое состояние до генерации.
+- [x] Проверить атомарность при ошибке генерации, при конкурентных командах и повторе request_id; отсутствие второго host при одновременном входе. Redis-интеграцию запускать на выделенном экземпляре, а не на БД приложения.
 
-Контрольные утверждения: после swap меняются значения, а `is_revealed` каждого участника прежний; replace с `"   "` вызывает генератор того же типа; не-host получает FORBIDDEN и неизменённую revision; повтор swap с тем же request_id не меняет результат повторно. `test_private_value_absent_from_other_snapshot` проверяет не только DOM, но сериализованный JSON.
+Проверено: после swap меняются значения, а `is_revealed` каждого участника прежний; replace с `"   "` вызывает генератор того же типа; не-host получает FORBIDDEN без записи; повтор swap с тем же request_id не меняет результат повторно. Чужие закрытые значения отсутствуют в сериализованном JSON, в том числе у host.
 
-Проверка: `python manage.py test bunker.tests.test_state bunker.tests.test_services bunker.tests.test_projections --settings=bunker.tests.settings` → PASS. Интеграционный тест CAS требует отдельного Redis, его запуск документировать в Task 6. Коммит: `feat: implement atomic bunker room operations`.
+Проверка: 26 интеграционных групп на временном Redis 7:16379/SQLite — PASS; оставшиеся 14 тестов — PASS. Субагент подтвердил исправление CAS-конфликтов при чтении и обработки некорректного Unicode; повторные 20+20 параллельных снимков — PASS. Временные артефакты убраны. [Результат и инструкция](../../bunker/step-3.md). Task 3 ожидает валидации пользователя, коммит не создан.
 
 ## Task 4: Вход, WebSocket и контракт
 
-**Files:** `bunker/{forms,views,urls,protocol,consumers,routing}.py`, `sudoku/asgi.py`, `docs/bunker/websocket.md`, `bunker/tests/{test_views,test_protocol,test_consumers}.py`.
+**Files:** `bunker/{forms,views,urls,consumers,routing}.py`, `bunker/utils/protocol.py`, `sudoku/asgi.py`, `docs/bunker/websocket.md`, `bunker/tests/{test_views,test_protocol,test_consumers}.py`.
 
-**Interfaces:** таблица команд/ответов v1 из этого плана; асинхронный consumer вызывает сервис, ORM обёрнут database_sync_to_async; nick не является идентификатором доступа.
+**Interfaces:** таблица команд/ответов v1 из этого плана; receive consumer выбирает зарегистрированный обработчик, ORM обёрнут database_sync_to_async; nick не является идентификатором доступа. Вспомогательный protocol размещается в bunker/utils, как остальные утилиты.
 
 - [ ] Реализовать форму с русскими ошибками и серверную сессию; разрешить кириллицу в нике, проверить код комнаты. В HTTP не копировать прежнюю проверку через UserSetting.
 - [ ] Описать финальную JSON-схему сообщений и примеры в `docs/bunker/websocket.md`; один список допустимых команд используется диспетчером.
@@ -294,4 +294,4 @@ python manage.py test bunker.tests.test_state --settings=bunker.tests.redis_sett
 
 Выполнять задачи 1 → 2 → 3 → 4 → 5 → 6. Seed-данные из задачи 6 можно подготовить после задачи 2 для ручной проверки, сохранив её критерии приёмки. Переход к следующей задаче — после соответствующих проверок; зелёные проверки повторять только после затрагивающих их изменений.
 
-Весь проект готов, когда на чистой БД после migrate/seed два игрока проходят весь сценарий из спецификации, проверены права/скрытые поля/reconnect/атомарность, существующие данные мигрируются на копии и game/voice остаются подключены. Сейчас выполнен только Task 1; остальные задачи ожидают последовательной реализации после пользовательских валидаций.
+Весь проект готов, когда на чистой БД после migrate/seed два игрока проходят весь сценарий из спецификации, проверены права/скрытые поля/reconnect/атомарность, существующие данные мигрируются на копии и game/voice остаются подключены. Сейчас выполнены Task 1–3; Task 3 ожидает валидации, следующие задачи не начаты.

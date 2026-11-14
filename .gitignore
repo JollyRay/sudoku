@@ -1,5 +1,5 @@
 **/migrations/*
-!**/migrations/__init__.py
+!**/migrations/*.py
 **/__pycache__
 .venv
 .venv-bunker/
