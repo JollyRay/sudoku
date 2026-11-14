@@ -28,7 +28,6 @@ class RedisClient(metaclass=Singleton):
     def __init__(self: "RedisClient", config: RedisConfig | None = None) -> None:
         self._config: RedisConfig = config or RedisConfig()
         self._redis_client: Redis = self._create_connection()
-        self._create_connection_sync().flushdb()
 
     def _create_connection(self: "RedisClient") -> Redis:
         try:

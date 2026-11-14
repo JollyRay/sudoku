@@ -1,9 +1,10 @@
+"""Public bunker page routes."""
+
 from django.urls import path
 
-from .views import *
-
+from bunker.views import BunkerCreateLobby, lobby
 
 urlpatterns = [
-    path('hub', BunkerCreateLobby.as_view(), name = 'bunber_hub'),
-    path('lobby', lobby, name = 'bunker_lobby')
+    path("hub", BunkerCreateLobby.as_view(), name="bunker_hub"),
+    path("lobby", lobby, name="bunker_lobby"),
 ]

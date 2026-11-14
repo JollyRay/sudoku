@@ -2,6 +2,9 @@
 !**/migrations/__init__.py
 **/__pycache__
 .venv
+.venv-bunker/
+.local-python-3.11/
+.local-backups/
 requirements old.txt
 .env
 db.sqlite3

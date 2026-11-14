@@ -1,11 +1,11 @@
 from django.urls import re_path
 
-from . import consumers
+from bunker.consumers import BunkerConsumer
 
 websocket_urlpatterns = [
     re_path(
         route=r"ws/bunker/(?P<room_name>\w+)/$",
-        view=consumers.ClientEventService.as_asgi(),
+        view=BunkerConsumer.as_asgi(),
         name="bunker",
     ),
 ]

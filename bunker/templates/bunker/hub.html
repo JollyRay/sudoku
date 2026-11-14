@@ -1,17 +1,27 @@
 {% extends "base.html" %}
+{% load static %}
+
+{% block extra_style %}
+<title>Вход в лобби — Бункер</title>
+<link rel="stylesheet" href="{% static 'bunker/css/bunker-style.css' %}">
+{% endblock %}
 
 {% block content %}
-
-<form method="post" class="create-lobby-form">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <div>
-        <label for="{{ form.nick.id_for_label }}">Nick:</label>{{ form.nick }}
-    </div>
-    <div>
-        <label for="{{ form.code.id_for_label }}">Code:</label>{{ form.code }}
-    </div>
-    <input type="submit" value="Угусь!">
-</form>
-
+<div class="bunker-page bunker-entry" lang="ru">
+    <h1>Бункер</h1>
+    <p>Введите имя и код, чтобы войти в лобби.</p>
+    <form method="post" class="bunker-panel">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+        <div class="bunker-field">
+            {{ field.label_tag }}
+            {{ field }}
+            {% if field.help_text %}<p class="bunker-hint">{{ field.help_text }}</p>{% endif %}
+            {{ field.errors }}
+        </div>
+        {% endfor %}
+        <button type="submit">Войти в лобби</button>
+    </form>
+</div>
 {% endblock %}
