@@ -104,3 +104,16 @@
 
 ## Принятие Task 3
 - Пользователь принял Task 3 и явно запросил коммит и переход к Task 4. В коммит включаются ещё не зафиксированные Task 2–3, исходные миграции bunker и их документация; чужие локальные chess/game migrations не включаются.
+- Создан коммит dd179ce: feat: add bunker catalogs and atomic room commands; после коммита остались только прежние untracked chess и game/migrations/0001_initial.py.
+
+## Task 4
+- Реализуются connect/receive/group notification/get/ping/disconnect в BunkerConsumer. Утилиты protocol/sessions находятся в bunker/utils, параметры команд по-прежнему проверяют соответствующие методы.
+- Origin обёрнут только вокруг bunker routing; общий AuthMiddlewareStack и game/voice не меняются. Сессия перечитывается из серверного backend; успешный WS-вход сохраняет instance_id явно через database_sync_to_async. POST формы сбрасывает старый instance_id и обновляет nonce входа, чтобы явный повторный вход работал после истечения комнаты.
+- Сохранение instance_id в DB-сессии обёрнуто в transaction.atomic/select_for_update; устаревший WS-вход не должен переписывать новую HTTP-комнату. Ошибки параметров по-прежнему внутри соответствующего обработчика; общие утилиты проверяют JSON/version/размер и метаданные.
+- 21 группа проверки через реальные HTTP-сессии + AuthMiddlewareStack + Origin middleware + WebsocketCommunicator + выделенный Redis/временную SQLite прошла: все операции, два игрока, JSON-приватность, повторы/stale revision, malformed JSON/version/Unicode/binary, лимит UTF-8, несколько вкладок, поздний вход, занятый ник, пустой каталог, сбой fanout, безопасная серверная ошибка, отзыв/истечение сессии и комнаты, concurrent first tabs, lease expiry и отказ Redis.
+- Негативные проверки намеренно логировали RuntimeError без сообщения/приватных значений; ошибок прогонов не было. Ruff выявил длинную строку (исправлена форматированием) и неиспользуемую room после смены revision уведомления (присваивание убрано).
+- Итог: 14/14 smoke-миграционных тестов PASS; check/schema check, Ruff E/F/I и форматирование PASS. Рабочая SQLite сохранила SHA256 7C2FEEFCC3FF264E476E71C165DED3BB05AE8A830570C3513654E8B5CE22EFCF. Контракт и сценарии восстановления — docs/bunker/websocket.md. Task 5 не начат, шаг 4 не коммитился.
+- Очистка завершена: временная SQLite удалена самим скриптом, verify_bunker_step4.py удалён, codex-bunker-step4-redis остановлен и удалён через --rm. В .local-backups остался только прежний backup шага 1. Git diff --check успешен, planning содержит 13 корректных фаз; изменений game/voice/common/sudoku относительно dd179ce нет.
+
+## Принятие Task 4
+- Пользователь принял шаг 4, запросил коммит и разрешил Task 5. Коммит включает только изменения bunker и документацию; прежние untracked chess/game migrations сохраняются вне коммита.

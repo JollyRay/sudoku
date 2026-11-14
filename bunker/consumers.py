@@ -18,9 +18,11 @@ from bunker.utils.commands import (
     text_value,
     uuid_value,
 )
-from bunker.utils.exceptions import RoomError
+from bunker.utils.exceptions import GenerationError, RoomError
 from bunker.utils.generation import generate_attribute, generate_character, generate_scenario
 from bunker.utils.projections import project_room
+from bunker.utils.protocol import correlation_id, decode_message, envelope, error_message, read_request_id
+from bunker.utils.sessions import bind_instance, load_membership
 from bunker.utils.state import RoomRepository, closed_attributes
 from bunker.utils.types import CommandResult, RoomCommand, RoomState
 from bunker.utils.validators import ATTRIBUTE_RESULT_LIMIT
@@ -49,20 +51,137 @@ class BunkerConsumer(AsyncWebsocketConsumer):
         self.room_code: str | None = None
         self.player_id: str | None = None
         self.instance_id: str | None = None
+        self.session_key: str | None = None
+        self.entry_id: str | None = None
+        self._group_name: str | None = None
+        self._accepted = False
+        self._last_revision = -1
 
     async def connect(self) -> None:
-        """Keep the socket closed until session binding and transport are implemented."""
-        await self.close(code=1013)
+        """Bind a server-side session to one room before sending a private snapshot."""
+        try:
+            session = self.scope.get("session")
+            self.session_key = session.session_key if session is not None else None
+            code = self.scope["url_route"]["kwargs"]["room_name"]
+            membership = await database_sync_to_async(load_membership)(self.session_key, code)
+            self.entry_id = membership["entry_id"]
+            await self.accept()
+            self._accepted = True
+            await self.join_room(
+                code,
+                membership["player_id"],
+                membership["nick"],
+                expected_instance_id=membership["instance_id"],
+            )
+            await database_sync_to_async(bind_instance)(self.session_key, self.room_code, membership, self.instance_id)
+            self._group_name = f"bunker.{self.room_code}.{self.instance_id}"
+            await self.channel_layer.group_add(self._group_name, self.channel_name)
+            await self._send_state()
+            await self._notify_changed(self._last_revision)
+        except (RoomError, GenerationError) as exc:
+            await self._send_error(exc)
+            await self.close(code=4403 if exc.code == "FORBIDDEN" else 4404 if exc.code == "ROOM_EXPIRED" else 1013)
+        except Exception as exc:
+            logger.error("Bunker connect failed: %s", type(exc).__name__)
+            await self._send_error(RoomError("SERVICE_UNAVAILABLE", "Не удалось подключиться к комнате."))
+            await self.close(code=1013)
 
     async def disconnect(self, close_code: int) -> None:
         """Release this connection and the owned Redis pool on Channels teardown."""
         try:
+            if self._group_name is not None:
+                try:
+                    await self.channel_layer.group_discard(self._group_name, self.channel_name)
+                except Exception as exc:
+                    logger.warning("Bunker group discard failed: %s", type(exc).__name__)
             if self.instance_id is not None:
-                await self.leave_room()
+                room = await self.leave_room()
+                await self._notify_changed(room["revision"])
         except RoomError as exc:
             logger.warning("Bunker disconnect failed: %s", exc.code)
         finally:
             await self.repository.close()
+
+    async def receive(self, text_data: str | None = None, bytes_data: bytes | None = None) -> None:
+        """Decode the envelope and dispatch to the command's registered method."""
+        request_id = None
+        session_checked = False
+        try:
+            command = decode_message(text_data)
+            request_id = correlation_id(command)
+            await self._check_session()
+            session_checked = True
+            result = await self.execute_command(command)
+            if result is not None:
+                await self._send_json(envelope("command.ok", **result))
+                await self._notify_changed(result["revision"])
+                await self._refresh_state()
+        except (RoomError, GenerationError) as exc:
+            await self._send_error(exc, request_id)
+            if exc.code == "REVISION_CONFLICT":
+                await self._refresh_state()
+            elif exc.code in {"ROOM_EXPIRED", "NOT_CONNECTED", "MESSAGE_TOO_LARGE"}:
+                await self.close(
+                    code={"ROOM_EXPIRED": 4404, "NOT_CONNECTED": 4401, "MESSAGE_TOO_LARGE": 1009}[exc.code]
+                )
+            elif exc.code == "FORBIDDEN" and not session_checked:
+                await self.close(code=4403)
+        except Exception as exc:
+            # Log the exception class, never payloads, private cards or DB parameters.
+            logger.error("Bunker command failed: %s", type(exc).__name__)
+            await self._send_error(RoomError("SERVICE_UNAVAILABLE", "Не удалось выполнить действие."), request_id)
+
+    async def room_changed(self, event: dict) -> None:
+        """Convert a group notification into this player's own snapshot."""
+        if event.get("sender") == self.channel_name or event["revision"] <= self._last_revision:
+            return
+        await self._refresh_state()
+
+    async def _check_session(self) -> None:
+        self._require_connection()
+        membership = await database_sync_to_async(load_membership)(self.session_key, self.room_code)
+        if membership["entry_id"] != self.entry_id or membership["player_id"] != self.player_id:
+            raise RoomError("FORBIDDEN", "Сессия входа изменилась. Подключитесь заново.")
+        if membership["instance_id"] != self.instance_id:
+            raise RoomError("ROOM_EXPIRED", "Сессия относится к другой комнате. Войдите заново.")
+
+    async def _send_json(self, data: dict) -> None:
+        await self.send(text_data=json.dumps(data, ensure_ascii=False))
+
+    async def _send_error(self, error: RoomError | GenerationError, request_id: str | None = None) -> None:
+        if self._accepted:
+            await self._send_json(error_message(error, request_id))
+
+    async def _send_state(self, request_id: str | None = None) -> None:
+        await self._check_session()
+        snapshot = await self.snapshot()
+        data = envelope("room.state", **snapshot)
+        if request_id is not None:
+            data["request_id"] = request_id
+        await self._send_json(data)
+        self._last_revision = snapshot["revision"]
+
+    async def _refresh_state(self) -> None:
+        try:
+            await self._send_state()
+        except RoomError as exc:
+            await self._send_error(exc)
+            if exc.code in {"ROOM_EXPIRED", "FORBIDDEN", "NOT_CONNECTED"}:
+                await self.close(code=4404 if exc.code == "ROOM_EXPIRED" else 4403)
+        except Exception as exc:
+            logger.error("Bunker snapshot failed: %s", type(exc).__name__)
+            await self._send_error(RoomError("SERVICE_UNAVAILABLE", "Не удалось обновить комнату."))
+
+    async def _notify_changed(self, revision: int) -> None:
+        """A delivery failure does not roll back a committed operation."""
+        if self._group_name is None:
+            return
+        try:
+            await self.channel_layer.group_send(
+                self._group_name, {"type": "room.changed", "revision": revision, "sender": self.channel_name}
+            )
+        except Exception as exc:
+            logger.warning("Bunker notification failed: %s", type(exc).__name__)
 
     async def join_room(
         self, code: str, player_id: str, nick: str, *, expected_instance_id: str | None = None
@@ -107,7 +226,7 @@ class BunkerConsumer(AsyncWebsocketConsumer):
         self.instance_id = None
         return room
 
-    async def execute_command(self, command: RoomCommand) -> CommandResult:
+    async def execute_command(self, command: RoomCommand) -> CommandResult | None:
         """Select a handler by name; that handler checks its own parameters."""
         if not isinstance(command, dict):
             raise RoomError("INVALID_MESSAGE", "Команда должна быть JSON-объектом.")
@@ -116,6 +235,26 @@ class BunkerConsumer(AsyncWebsocketConsumer):
         if handler is None:
             raise RoomError("UNKNOWN_COMMAND", "Неизвестная команда.")
         return await handler(self, command)
+
+    @request_handlers("room.get")
+    async def get_room(self, command: dict) -> None:
+        """Return the current personal snapshot without changing gameplay."""
+        command_payload(command)
+        previous = self._last_revision
+        await self._send_state(read_request_id(command))
+        if self._last_revision > previous:
+            await self._notify_changed(self._last_revision)
+
+    @request_handlers("room.ping")
+    async def heartbeat(self, command: dict) -> None:
+        """Renew this connection and publish any discovered presence change."""
+        command_payload(command)
+        request_id = read_request_id(command)
+        room = await self.ping_room()
+        await self._send_json(envelope("room.pong", request_id=request_id, revision=room["revision"]))
+        if room["revision"] != self._last_revision:
+            await self._send_state()
+            await self._notify_changed(room["revision"])
 
     @request_handlers("round.generate")
     async def generate_round(self, command: RoomCommand) -> CommandResult:

@@ -57,9 +57,7 @@ class LobbyPageTests(TestCase):
                 self.assertNotIn("bunker_player_id", self.client.session)
 
     def test_join_requires_csrf(self) -> None:
-        response = Client(enforce_csrf_checks=True).post(
-            reverse("bunker_hub"), {"nick": "Игрок", "code": "ABCD"}
-        )
+        response = Client(enforce_csrf_checks=True).post(reverse("bunker_hub"), {"nick": "Игрок", "code": "ABCD"})
         self.assertEqual(response.status_code, 403)
 
     def test_test_environment_does_not_load_other_games(self) -> None:
@@ -95,13 +93,15 @@ class StartupTests(SimpleTestCase):
             sync_redis.assert_not_called()
             async_redis.assert_not_called()
 
-    async def test_websocket_skeleton_rejects_connections_without_side_effects(self) -> None:
+    async def test_websocket_rejects_anonymous_connections_without_side_effects(self) -> None:
         from bunker.routing import websocket_urlpatterns
 
-        communicator = WebsocketCommunicator(URLRouter(websocket_urlpatterns), "/ws/bunker/ABCD/")
+        communicator = WebsocketCommunicator(
+            URLRouter(websocket_urlpatterns), "/ws/bunker/ABCD/", headers=[(b"origin", b"http://testserver")]
+        )
         try:
             connected, code = await communicator.connect()
             self.assertFalse(connected)
-            self.assertEqual(code, 1013)
+            self.assertEqual(code, 4403)
         finally:
             await communicator.disconnect()

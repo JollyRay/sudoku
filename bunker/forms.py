@@ -2,6 +2,9 @@
 
 from django import forms
 
+from bunker.utils.commands import text_value
+from bunker.utils.exceptions import RoomError
+
 
 class BunkerJoinForm(forms.Form):
     """Collect a display name and a room code without accessing game models."""
@@ -10,7 +13,10 @@ class BunkerJoinForm(forms.Form):
         label="Имя игрока",
         max_length=32,
         widget=forms.TextInput(attrs={"autocomplete": "nickname"}),
-        error_messages={"required": "Введите имя игрока."},
+        error_messages={
+            "required": "Введите имя игрока.",
+            "max_length": "Имя должно содержать не более 32 символов.",
+        },
     )
     code = forms.RegexField(
         label="Код лобби",
@@ -30,3 +36,10 @@ class BunkerJoinForm(forms.Form):
     def clean_code(self) -> str:
         """Keep room codes consistent regardless of the user's letter case."""
         return self.cleaned_data["code"].upper()
+
+    def clean_nick(self) -> str:
+        """Reject text that cannot be sent as UTF-8 to Channels or Redis."""
+        try:
+            return text_value(self.cleaned_data["nick"], 32)
+        except RoomError as exc:
+            raise forms.ValidationError(str(exc)) from exc

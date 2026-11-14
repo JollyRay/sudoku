@@ -85,3 +85,9 @@
 - В game/voice методы игровых команд находятся в AsyncWebsocketConsumer и выбираются через AddHandler по имени. Общего базового consumer в common нет. Импорт game.utils тянет game-модели, поэтому компактный реестр bunker будет независимым.
 - BunkerRoomService заменяется методами BunkerConsumer; хранилище и чистые вспомогательные функции остаются в bunker/utils. Поля конкретной команды проверяет её обработчик, общая запись проверяет только request_id/revision.
 - HTTP/WS lifecycle остаётся границей следующего шага: текущий connect продолжает закрывать соединение 1013 до реализации сессии/контракта Task 4.
+
+## Task 4: транспорт и сессия
+- Channels 4.1 не сохраняет WS-сессию автоматически; её session_key уже выдан HTTP. Нужны серверное хранилище и явное сохранение instance_id через database_sync_to_async. Старый signed-cookie preview остаётся только для HTTP-каркаса.
+- OriginValidator установлен на route bunker, внешний AuthMiddlewareStack проекта сохранён. Список команд задают декораторы consumer: пять мутаций и room.get/room.ping.
+- Group payload содержит только type/revision/sender, group name включает instance_id. После успешного Redis commit подтверждение/снимок не зависят от успеха group_send; room.get восстанавливает пропущенные события.
+- Проверены instance_id после первого WS-входа, явный повторный POST после expiry и отзыв прежнего entry_id при переподключении. Рабочие ready() game/voice не запускались: проверки использовали изолированные настройки.
