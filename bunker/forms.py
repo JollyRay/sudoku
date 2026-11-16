@@ -6,6 +6,13 @@ from bunker.utils.commands import text_value
 from bunker.utils.exceptions import RoomError
 
 
+class CatalogArgumentsField(forms.JSONField):
+    """Keep invalid Unicode escaped when redisplaying rejected admin JSON input."""
+
+    def prepare_value(self, value):
+        return super().prepare_value(value).encode("utf-8", errors="backslashreplace").decode("utf-8")
+
+
 class BunkerJoinForm(forms.Form):
     """Collect a display name and a room code without accessing game models."""
 

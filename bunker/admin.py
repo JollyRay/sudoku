@@ -1,5 +1,7 @@
 from django.contrib import admin
+from django.db import models
 
+from bunker.forms import CatalogArgumentsField
 from bunker.models import Parameter, Scenario
 
 
@@ -11,6 +13,7 @@ class ParameterAdmin(admin.ModelAdmin):
     list_filter = ("attribute_type",)
     search_fields = ("name",)
     ordering = ("attribute_type", "id")
+    formfield_overrides = {models.JSONField: {"form_class": CatalogArgumentsField}}
 
 
 @admin.register(Scenario)
@@ -20,3 +23,4 @@ class ScenarioAdmin(admin.ModelAdmin):
     list_display = ("id", "name", "weight")
     search_fields = ("name", "template")
     ordering = ("id",)
+    formfield_overrides = {models.JSONField: {"form_class": CatalogArgumentsField}}

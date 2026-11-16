@@ -20,6 +20,15 @@ def _invalid(message: str) -> ValidationError:
     return ValidationError(message, code="invalid_template")
 
 
+def validate_unicode(value: str) -> None:
+    """Reject lone surrogates before catalog text reaches UTF-8 transports."""
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise _invalid("Текст содержит некорректные Unicode-символы.") from exc
+
+
 def _range_length(field: str, gap: dict) -> int:
     if set(gap) != {"gap_type", "min", "max"}:
         raise _invalid(f"{field}: range требует только gap_type, min и max.")
@@ -38,6 +47,8 @@ def _select_length(field: str, gap: dict) -> int:
         raise _invalid(f"{field}: args должен быть непустым списком.")
     if any(type(option) not in (str, int) for option in options):
         raise _invalid(f"{field}: варианты должны быть строками или целыми числами.")
+    for option in options:
+        validate_unicode(option)
     return max(len(str(option)) for option in options)
 
 
@@ -54,6 +65,7 @@ def validate_template(
     """Validate placeholders, gap schemas and the maximum possible output size."""
     if not isinstance(template, str) or not template.strip():
         raise _invalid("Шаблон должен быть непустой строкой.")
+    validate_unicode(template)
     if len(template) > max_length:
         raise _invalid(f"Шаблон не должен превышать {max_length} символов.")
     if not isinstance(arguments, dict):

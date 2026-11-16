@@ -8,6 +8,7 @@
 requirements old.txt
 .env
 db.sqlite3
+bunker.sqlite3
 TODO
 style.scss
 mypy.ini

@@ -11,6 +11,7 @@ from bunker.utils.validators import (
     SCENARIO_RESULT_LIMIT,
     SCENARIO_TEMPLATE_LIMIT,
     validate_template,
+    validate_unicode,
 )
 
 
@@ -52,6 +53,10 @@ class Parameter(models.Model):
         """Validate catalog input from admin forms, saves and data loading."""
         super().clean()
         try:
+            validate_unicode(self.name)
+        except ValidationError as exc:
+            raise ValidationError({"name": exc.messages}) from exc
+        try:
             validate_template(
                 self.name,
                 self.arguments,
@@ -87,6 +92,10 @@ class Scenario(models.Model):
     def clean(self) -> None:
         """Validate the complete scenario before it can enter the catalog."""
         super().clean()
+        try:
+            validate_unicode(self.name)
+        except ValidationError as exc:
+            raise ValidationError({"name": exc.messages}) from exc
         try:
             validate_template(
                 self.template,

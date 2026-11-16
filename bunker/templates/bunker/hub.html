@@ -1,27 +1,35 @@
-{% extends "base.html" %}
+{% extends "bunker/base.html" %}
 {% load static %}
-
-{% block extra_style %}
-<title>Вход в лобби — Бункер</title>
-<link rel="stylesheet" href="{% static 'bunker/css/bunker-style.css' %}">
-{% endblock %}
-
+{% block title %}Вход в лобби — Бункер{% endblock %}
 {% block content %}
-<div class="bunker-page bunker-entry" lang="ru">
-    <h1>Бункер</h1>
-    <p>Введите имя и код, чтобы войти в лобби.</p>
-    <form method="post" class="bunker-panel">
-        {% csrf_token %}
-        {{ form.non_field_errors }}
-        {% for field in form %}
-        <div class="bunker-field">
-            {{ field.label_tag }}
-            {{ field }}
-            {% if field.help_text %}<p class="bunker-hint">{{ field.help_text }}</p>{% endif %}
-            {{ field.errors }}
+<main id="main" class="entry-layout">
+    <section class="entry-intro" aria-labelledby="entry-title">
+        <h1 id="entry-title">Бункер</h1>
+        <p class="entry-lead">У каждого своя история.<br>Решение — общее.</p>
+        <p>Соберите игроков в одной комнате, получите персонажей и решите, какие характеристики раскрыть.</p>
+        <div class="entry-guide">
+            <h2>Одна компания — один код</h2>
+            <p>Договоритесь о коде лобби и передайте его всем игрокам. Первый вошедший станет ведущим и сможет начать игру.</p>
         </div>
-        {% endfor %}
-        <button type="submit">Войти в лобби</button>
-    </form>
-</div>
+    </section>
+    <section class="entry-form-panel" aria-labelledby="join-heading">
+        <h2 id="join-heading">Войти в лобби</h2>
+        <p class="muted">Новое лобби создастся при первом входе.</p>
+        <form method="post" id="join-form">
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+            {% for field in form %}
+            <div class="field">
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.help_text %}<p class="hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+                {% if field.errors %}<div class="form-errors" role="alert">{{ field.errors }}</div>{% endif %}
+            </div>
+            {% endfor %}
+            <button type="submit" class="button primary full-width">Войти в лобби</button>
+        </form>
+        <p class="entry-note">Карточка персонажа видна только вам, пока вы не откроете её характеристики.</p>
+    </section>
+</main>
 {% endblock %}
+{% block scripts %}<script src="{% static 'bunker/js/entry.js' %}" defer></script>{% endblock %}

@@ -89,6 +89,7 @@ def validate_legacy(apps, schema_editor):
             if not row.title.strip() or len(row.title) > 2000:
                 raise ValueError("invalid title")
             arguments = convert_arguments(row.extra_param)
+            json.dumps([row.title, arguments], ensure_ascii=False).encode("utf-8")
             fields = set()
             for match in re.finditer(r"{{|}}|{([^{}]*)}|[{}]", row.title):
                 if match.group() in ("{{", "}}"):
