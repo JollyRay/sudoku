@@ -13,4 +13,4 @@ install:
 
 .PHONY: seed-bunker
 seed-bunker:
-	python manage.py seed_bunker --settings=bunker.settings
+	python manage.py seed_bunker

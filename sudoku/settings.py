@@ -136,12 +136,20 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 ASGI_APPLICATION = "sudoku.asgi.application"
 REDIS_HOST = os.environ.get('REDIS_HOST', '127.0.0.1')
-BUNKER_REDIS_URL = os.environ.get('BUNKER_REDIS_URL', f'redis://{REDIS_HOST}:6379/2')
+REDIS_PORT = int(os.environ.get('REDIS_PORT', '6379'))
+BUNKER_REDIS_URL = os.environ.get('BUNKER_REDIS_URL', f'redis://{REDIS_HOST}:{REDIS_PORT}/2')
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
-            "hosts": [(REDIS_HOST, 6379)],
+            "hosts": [{
+                "host": REDIS_HOST,
+                "port": REDIS_PORT,
+                # Channels blocks on BZPOPMIN for 5 s; allow time for its reply.
+                # redis-py 8 defaults to 5 s too, which can abort idle sockets.
+                "socket_timeout": 10,
+                "socket_connect_timeout": 3,
+            }],
         },
     },
 }
@@ -149,7 +157,7 @@ CHANNEL_LAYERS = {
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": f"redis://{REDIS_HOST}:6379/1",
+        "LOCATION": f"redis://{REDIS_HOST}:{REDIS_PORT}/1",
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
         }

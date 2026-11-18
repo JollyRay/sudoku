@@ -265,15 +265,15 @@ assert set(generate_character(rng=Random(1))) == set(CharacterAttributeType.valu
 
 ## Task 6: Демоданные, запуск и итоговая проверка
 
-**Files:** `bunker/data/demo.json`, `bunker/management/{__init__,commands/__init__,commands/seed_bunker}.py`, `bunker/utils/catalog.py`, `bunker/{settings,asgi,standalone_urls}.py`, `docs/bunker/{README,final-review}.md`, `Makefile`. Проверки выполнены временными скриптами: постоянные тесты моделей/генерации не возвращаются по уточнению пользователя.
+**Files:** `bunker/data/demo.json`, `bunker/management/{__init__,commands/__init__,commands/seed_bunker}.py`, `bunker/utils/catalog.py`, `docs/bunker/{README,final-review}.md`, `Makefile`. По запросу 2026-11-18 отдельные runtime settings/ASGI/URLconf удалены; используется общий проект. Проверки выполнены временными скриптами: постоянные тесты моделей/генерации не возвращаются по уточнению пользователя.
 
 **Interfaces:** `python manage.py seed_bunker [--dry-run]`; схема seed использует поля новых моделей, естественный ключ Parameter `(attribute_type,name)` и Scenario `name`.
 
 - [x] Подготовлены 30 атрибутов и 3 сценария: статические строки, range, select, несколько пропусков и разные положительные веса.
 - [x] Загрузка проверяет весь файл, затем transaction.atomic + update_or_create; dry-run не пишет, пользовательские строки сохраняются, счётчики created/updated/unchanged.
 - [x] Проверены покрытие типов, идемпотентность, dry-run, восемь некорректных импортов, откат при сбое второй записи и сохранение пользовательских данных.
-- [x] README описывает выделенный Redis/порт, namespace и запрет flushdb; реальная интеграция отделена от in-memory smoke-тестов. Новые постоянные тестовые settings не требуются: standalone работает с явно заданными временными SQLite/Redis.
-- [x] Добавлены seed-bunker и README, безопасные standalone settings/ASGI без ready() game/voice.
+- [x] README описывает выделенный Redis/порт, namespace и запрет flushdb; реальная интеграция общего ASGI проверена на копии SQLite и отделена от in-memory smoke-тестов.
+- [x] Добавлены seed-bunker и README; команды используют общие настройки проекта. По запросу 2026-11-18 отдельный запуск удалён; прежние ready() game/voice не менялись.
 - [x] Проверены чистая SQLite, копия существующей БД, 14 тестов и двухклиентский браузерный сценарий.
 - [x] HTTP/WS-маршруты game/voice/bunker проверены на копии; рабочая БД сохранена.
 

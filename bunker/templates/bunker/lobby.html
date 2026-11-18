@@ -8,14 +8,9 @@
         <div class="room-session">
             <span class="player-name">{{ nick }}</span>
             <span id="connection-status" class="connection-status" data-state="connecting" role="status">Подключаемся…</span>
-            <a href="{% url 'bunker_hub' %}" class="quiet-link">Вернуться ко входу</a>
+            <a href="{% url 'bunker_hub' %}" class="quiet-link">Выйти из комнаты</a>
         </div>
     </header>
-    <nav class="room-nav" aria-label="Разделы лобби">
-        <a href="#personal-heading">Моя карточка</a><a href="#board-heading">Общая таблица</a>
-        <a href="#admin-heading" id="admin-link" hidden>Управление</a>
-        <button type="button" id="copy-code" class="text-button">Копировать код</button>
-    </nav>
     <noscript><p class="notice error">Для игры нужен JavaScript. Включите его в браузере и обновите страницу.</p></noscript>
     <div id="connection-notice" class="notice" hidden>
         <p id="connection-detail"></p><button type="button" id="reconnect-button" class="button secondary" hidden>Подключиться сейчас</button>
@@ -66,7 +61,7 @@
         </section>
         <section class="board-panel" aria-labelledby="board-heading">
             <div class="section-heading"><h2 id="board-heading" tabindex="-1">Общая таблица</h2><span id="player-count" class="count-label"></span></div>
-            <p class="hint" id="board-hint">Закрытые характеристики видны только их владельцам. Прокрутите таблицу, чтобы увидеть все поля.</p><p id="board-empty" class="empty-message">Подключаемся к игрокам…</p>
+            <p class="hint" id="board-hint">Закрытые характеристики видны только их владельцам.<span class="board-scroll-hint"> Прокрутите таблицу, чтобы увидеть все поля.</span></p><p id="board-empty" class="empty-message">Подключаемся к игрокам…</p>
             <div id="board-scroll" class="table-scroll" role="region" tabindex="0" aria-labelledby="board-heading" aria-describedby="board-hint" hidden>
                 <table id="public-table"><caption class="visually-hidden">Открытые характеристики всех игроков</caption><thead id="board-head"></thead><tbody id="board-body"></tbody></table>
             </div>

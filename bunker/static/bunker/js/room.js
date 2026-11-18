@@ -127,7 +127,6 @@ function renderBoard() {
 
 function renderAdmin() {
     byId('admin-panel').hidden = !room.self.is_host;
-    byId('admin-link').hidden = !room.self.is_host;
     if (!room.self.is_host) return;
     const players = room.players.map(player => ({value: player.id, label: player.nick}));
     setOptions('swap-first', players);
@@ -254,14 +253,6 @@ for (const id of ['swap-first', 'swap-second']) byId(id).addEventListener('chang
 byId('eliminate-player').addEventListener('change', updateElimination);
 byId('dismiss-error').addEventListener('click', hideError);
 byId('reconnect-button').addEventListener('click', () => client.connect());
-byId('copy-code').addEventListener('click', async () => {
-    try {
-        await navigator.clipboard.writeText(code);
-        byId('action-feedback').textContent = 'Код скопирован. Передайте его другим игрокам.';
-    } catch {
-        byId('action-feedback').textContent = `Код лобби: ${code}. Его можно выделить и скопировать в шапке.`;
-    }
-});
 window.addEventListener('pagehide', () => client.suspend());
 window.addEventListener('pageshow', event => { if (event.persisted) client.connect(); });
 window.addEventListener('offline', () => client.offline());

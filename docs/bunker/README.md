@@ -6,9 +6,9 @@
 
 Python 3.11 и зависимости из корневого `requirements.txt`. В репозитории подготовлено окружение `.venv-bunker`; старое `.venv` на этой машине ссылается на отсутствующий Python. Все команды выполняются из корня проекта.
 
-Для отдельного запуска предусмотрены `bunker.settings` и `bunker.asgi`. Они подключают только bunker и встроенные приложения Django, используют отдельную `bunker.sqlite3` и сохраняют обычные пути `/bunker/hub`, `/bunker/lobby`, `/admin/`. Основной `sudoku.asgi` и остальные игры не изменены.
+Бункер запускается вместе с Sudoku и Voice через общие `sudoku.settings`, `sudoku.asgi` и `sudoku.urls`. Все приложения используют общую `db.sqlite3`. Пути Бункера — `/bunker/hub`, `/bunker/lobby`, `/ws/bunker/<CODE>/`, админка проекта — `/admin/`. Отдельных настроек, ASGI и базы у Бункера нет.
 
-Это также позволяет выполнять migrate/seed без существующих побочных эффектов `game.apps.GameConfig.ready()` и `voice.apps.VoiceConfig.ready()`: при обычном запуске проекта они удаляют свои лобби. Не используйте основные settings для подготовки рабочей БД без учёта этого поведения.
+При запуске общего проекта существующие `game.apps.GameConfig.ready()` и `voice.apps.VoiceConfig.ready()` очищают свои лобби. Это поведение сохранено; проверки разработки выполняются на копии БД.
 
 Пример PowerShell:
 
@@ -17,28 +17,37 @@ python -m venv .venv-bunker
 .venv-bunker\Scripts\python.exe -m pip install -r requirements.txt
 # SECRET_KEY можно задать в .env или окружении; используйте собственное случайное значение.
 $env:SECRET_KEY = '<ваш случайный секрет>'
-$env:BUNKER_DEBUG = 'True'
-$env:BUNKER_ALLOWED_HOSTS = 'localhost,127.0.0.1'
-$env:BUNKER_REDIS_URL = 'redis://127.0.0.1:6379/2'
-$env:BUNKER_CHANNEL_REDIS_URL = 'redis://127.0.0.1:6379/0'
-docker run --rm -d --name bunker-redis -p 127.0.0.1:6379:6379 redis:7-alpine
-.venv-bunker\Scripts\python.exe manage.py migrate --settings=bunker.settings
-.venv-bunker\Scripts\python.exe manage.py seed_bunker --dry-run --settings=bunker.settings
-.venv-bunker\Scripts\python.exe manage.py seed_bunker --settings=bunker.settings
-.venv-bunker\Scripts\python.exe manage.py runserver 127.0.0.1:5678 --settings=bunker.settings
+$env:DJANGO_SETTINGS_MODULE = 'sudoku.settings'
+$env:DEBUG = 'True'
+$env:HOST_NAME = 'localhost 127.0.0.1'
+$env:REDIS_HOST = '127.0.0.1'
+$env:REDIS_PORT = '6379'
+.venv-bunker\Scripts\python.exe manage.py migrate
+.venv-bunker\Scripts\python.exe manage.py seed_bunker --dry-run
+.venv-bunker\Scripts\python.exe manage.py seed_bunker
+.venv-bunker\Scripts\python.exe manage.py runserver 127.0.0.1:5678
 ```
 
-Если Redis уже работает, новый контейнер не нужен. `runserver` использует Daphne (первый элемент INSTALLED_APPS), обслуживает WebSocket и локальную статику при DEBUG=True. Откройте `http://127.0.0.1:5678/bunker/hub` в двух независимых профилях/браузерах, задайте разные имена и один код. Ведущий начинает игру, игрок открывает поле; обоим видна общая таблица. Проверьте обмен, замену (пустое значение — случайное), выбывание/возврат и перезагрузку.
+`REDIS_HOST` и `REDIS_PORT` общие для Channels, кэша и Redis-клиентов приложений. Состояние Бункера по умолчанию использует DB 2 на том же адресе; `BUNKER_REDIS_URL` позволяет явно переопределить только его. Если эта переменная ранее задана в окружении или .env, она имеет приоритет над общим адресом. Удалённые `BUNKER_CHANNEL_REDIS_URL`, `BUNKER_DEBUG`, `BUNKER_ALLOWED_HOSTS` и `BUNKER_DATABASE` больше не используются.
 
-Для размещения используйте `BUNKER_DEBUG=False`, собственные SECRET_KEY/допустимые хосты, HTTPS/WSS и сервер статики после `collectstatic`. ASGI callable — `bunker.asgi:application`. Daphne сам не раздаёт static в этом режиме. У standalone DB переопределяется путь через `BUNKER_DATABASE`; настройка не меняет `db.sqlite3` проекта по умолчанию.
+Если Redis уже работает, новый контейнер не нужен. Для нового локального окружения: `docker run --rm -d --name bunker-test-redis -p 127.0.0.1:6379:6379 redis:7-alpine`. При запуске Django на хосте `REDIS_PORT` должен совпадать с портом слева в публикации Docker: например, для `16379:6379` задайте `REDIS_PORT=16379`. После изменения переменных окружения перезапустите `runserver` из того же терминала; уже запущенный процесс не получает новые значения.
+
+`runserver` использует Daphne (первый элемент INSTALLED_APPS), обслуживает WebSocket и локальную статику при DEBUG=True. Откройте `http://127.0.0.1:5678/bunker/hub` в двух независимых профилях/браузерах, задайте разные имена и один код. Ведущий начинает игру, игрок открывает поле; обоим видна общая таблица. Проверьте обмен, замену (пустое значение — случайное), выбывание/возврат и перезагрузку. Sudoku и Voice доступны на том же сервере через `/sudoku/create` и `/voice/hub`.
+
+Для размещения используйте общие `DEBUG=False`, `SECRET_KEY`, `HOST_NAME`, HTTPS/WSS и сервер статики после `collectstatic`. ASGI callable — `sudoku.asgi:application` (`make run`). Daphne сам не раздаёт static в этом режиме.
+
+## Ошибки при первом запуске
+
+- Если соединение открывается, но затем повторно разрывается с `Timeout reading from 127.0.0.1:6379`, проверьте общую конфигурацию `CHANNEL_LAYERS`. В `sudoku.settings` явно задан `socket_timeout=10`: он должен превышать пятисекундное блокирующее ожидание Channels. У redis-py 8 тайм-аут по умолчанию также составляет пять секунд, что вызывает гонку при пустой очереди ([известная проблема](https://github.com/django/channels_redis/issues/422)). После изменения настроек сервер нужно перезапустить.
+- Если вход работает, но «Начать игру» выдаёт «Не удалось выполнить действие», проверьте `python manage.py showmigrations bunker`. Для каталога требуется `0005_weighted_templates`. Подготовьте БД по разделу «Существующая БД», выполните миграцию и `python manage.py seed_bunker`. При пустом уже мигрированном каталоге сервер сообщает «Нет шаблонов с положительным весом».
 
 ## Каталог
 
 `bunker/data/demo.json`: 30 характеристик (три на каждый тип) и три сценария с разными весами, статическими строками, `range` и `select`.
 
 ```text
-python manage.py seed_bunker --settings=bunker.settings
-python manage.py seed_bunker --file path/to/catalog.json --dry-run --settings=bunker.settings
+python manage.py seed_bunker
+python manage.py seed_bunker --file path/to/catalog.json --dry-run
 make seed-bunker
 ```
 
@@ -48,16 +57,16 @@ make seed-bunker
 
 ## Существующая БД
 
-Сделайте согласованную резервную копию SQLite перед миграцией; при работающем приложении используйте SQLite backup API, а не копирование открытого файла. Задайте `BUNKER_DATABASE` абсолютным путём к **копии**, выполните `migrate --settings=bunker.settings` и `seed_bunker --dry-run --settings=bunker.settings`, проверьте результат. Миграция 0005 сохраняет id/name/weight старых Parameter, переводит JSON/enum и удаляет только старые Tag bunker. Если старые данные невалидны, миграция выдаёт ошибку до изменения схемы: исправьте их на копии и повторите. После проверки можно подготовить выбранную рабочую БД. Основная БД в процессе разработки не мигрировалась и не наполнялась.
+Сделайте согласованную резервную копию SQLite перед миграцией; при работающем приложении используйте SQLite backup API, а не копирование открытого файла. Сначала выполните `python manage.py migrate` и `python manage.py seed_bunker --dry-run` в копии проекта с копией `db.sqlite3`. Миграция 0005 сохраняет id/name/weight старых Parameter, переводит JSON/enum и удаляет только старые Tag bunker. Если старые данные невалидны, миграция выдаёт ошибку до изменения схемы: исправьте их на копии и повторите. После проверки можно подготовить рабочую БД. При проверке перехода на общий запуск рабочая БД не изменялась.
 
 ## Проверки и ограничения
 
 ```text
-python manage.py check --settings=bunker.settings
+python manage.py check
 python manage.py makemigrations bunker --check --dry-run --settings=bunker.tests.settings
 python manage.py test bunker.tests --settings=bunker.tests.settings
 ```
 
-Существующий набор — 14 smoke/миграционных тестов. Интеграционные проверки выполняются отдельно с реальным Redis на **выделенном процессе/порту**, временной SQLite и уникальными room codes; запрет `flushdb`/`flushall`, удаляются только созданные проверкой ключи либо весь выделенный контейнер. Состояние комнат использует namespace `bunker:v2:room:`, standalone Channels — `bunker-channels`. Временные проверочные файлы удаляются после прогона; постоянные тесты генерации/моделей не возвращены по просьбе пользователя. Базовый тестовый in-memory channel layer не заменяет проверку Redis CAS.
+Существующий набор — 14 smoke/миграционных тестов. `bunker.tests.settings` используется только тестами, обычный сервер загружает общие настройки. Интеграционные проверки выполняются с общим ASGI, реальным Redis на **выделенном процессе/порту**, временной копией SQLite и уникальными room codes; запрет `flushdb`/`flushall`, удаляются только созданные проверкой ключи. Состояние комнат использует namespace `bunker:v2:room:`, Channels — общую конфигурацию проекта. Временные проверочные файлы удаляются после прогона. Базовый тестовый in-memory channel layer не заменяет проверку Redis CAS.
 
 Состояние комнат живёт в Redis: TTL 2 часа активности, lease соединения 75 секунд, ping 25 секунд. Переподключение сохраняет карточку, запросы автоматически не повторяются; новый снимок восстанавливает пропущенные события. Истёкшая комната требует повторного входа. Автоматической передачи роли ведущего нет. Вторая вкладка одной сессии — тот же игрок. Каталог хранится в SQLite, состояние раунда независимо от последующего изменения шаблонов.
