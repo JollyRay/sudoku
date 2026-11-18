@@ -134,6 +134,12 @@ th, td { text-align: left; vertical-align: top; }
 .player-status { display: block; margin-top: 5px; font-weight: 400; color: var(--bk-muted); font-size: .78rem; }
 .hidden-value { color: var(--bk-muted); font-size: .8rem; }
 .public-value { white-space: pre-wrap; }
+.note-button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: 0 3px; padding: 0; border: 1px solid var(--bk-control-line); border-radius: 50%; background: var(--bk-raised); color: var(--bk-primary); font-size: .8rem; font-weight: 700; line-height: 1; vertical-align: baseline; }
+.note-button:hover { border-color: var(--bk-primary); background: var(--bk-surface); }
+.note-tooltip { position: fixed; z-index: 50; width: max-content; max-width: min(360px, calc(100vw - 24px)); max-height: min(320px, calc(100dvh - 24px)); overflow: auto; padding: 12px 16px; border: 1px solid var(--bk-control-line); border-radius: 6px; background: var(--bk-raised); color: var(--bk-ink); font-size: .875rem; font-weight: 400; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+    .note-button { min-width: 44px; min-height: 44px; }
+}
 #public-table .is-eliminated > * { background: #282c2e; color: #abb1b3; }
 #public-table .is-eliminated .player-status, #public-table .is-eliminated .self-label { color: inherit; }
 #public-table .is-eliminated .self-label { background: #3b4245; }

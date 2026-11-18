@@ -1,4 +1,5 @@
 import {BunkerSocket} from './socket.js';
+import {hideNotesIn, renderNotes} from './notes.js';
 
 const byId = id => document.getElementById(id);
 const root = byId('main');
@@ -46,6 +47,7 @@ function renderPersonal() {
     const types = room.attribute_types;
     const signature = JSON.stringify(types);
     if (typesSignature !== signature) {
+        hideNotesIn(byId('personal-body'));
         personalRows.clear();
         byId('personal-body').replaceChildren();
         const heading = element('tr');
@@ -79,7 +81,7 @@ function renderPersonal() {
     let revealed = 0;
     for (const [kind, nodes] of personalRows) {
         const cell = room.self.attributes[kind];
-        nodes.value.textContent = cell?.value || '';
+        renderNotes(nodes.value, cell?.value || '');
         nodes.button.textContent = cell?.is_revealed ? 'Скрыть' : 'Открыть';
         nodes.button.setAttribute('aria-pressed', String(Boolean(cell?.is_revealed)));
         nodes.button.setAttribute('aria-label', `${cell?.is_revealed ? 'Скрыть' : 'Открыть'}: ${nodes.label}`);
@@ -113,12 +115,15 @@ function renderBoard() {
         for (const kind of room.attribute_types) {
             const cell = boards.get(player.id)?.[kind.value];
             const visible = Boolean(cell?.is_revealed);
-            const value = element('td', visible ? cell.value : room.round_id ? 'Закрыто' : 'Нет персонажа', visible ? 'public-value' : 'hidden-value');
+            const value = element('td', undefined, visible ? 'public-value' : 'hidden-value');
+            if (visible) renderNotes(value, cell.value);
+            else value.textContent = room.round_id ? 'Закрыто' : 'Нет персонажа';
             value.dataset.attribute = kind.value;
             row.append(value);
         }
         return row;
     });
+    hideNotesIn(byId('board-body'));
     byId('board-body').replaceChildren(...rows);
     byId('board-empty').hidden = rows.length > 0;
     byId('board-scroll').hidden = rows.length === 0;
@@ -186,8 +191,8 @@ const client = new BunkerSocket(code, {
         room = message.payload;
         byId('round-status').textContent = room.round_id ? 'Игра идёт' : 'Ожидание игры';
         byId('scenario-name').hidden = !room.scenario;
-        byId('scenario-name').textContent = room.scenario?.name || '';
-        byId('scenario-text').textContent = room.scenario?.text || (room.self.is_host ? 'Начните игру: у всех появятся персонажи и общий сценарий.' : 'Ведущий начнёт игру, когда все соберутся.');
+        renderNotes(byId('scenario-name'), room.scenario?.name || '');
+        renderNotes(byId('scenario-text'), room.scenario?.text || (room.self.is_host ? 'Начните игру: у всех появятся персонажи и общий сценарий.' : 'Ведущий начнёт игру, когда все соберутся.'));
         if (previousRound !== room.round_id) byId('reset-confirmation').hidden = true;
         renderPersonal();
         renderBoard();
