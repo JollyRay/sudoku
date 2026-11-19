@@ -1,5 +1,4 @@
 import {BunkerSocket} from './socket.js';
-import {hideNotesIn, renderNotes} from './notes.js';
 
 const byId = id => document.getElementById(id);
 const root = byId('main');
@@ -15,6 +14,31 @@ function element(tag, text, className) {
     if (text !== undefined) node.textContent = text;
     if (className) node.className = className;
     return node;
+}
+
+function renderNotes(node, text) {
+    const content = document.createDocumentFragment();
+    let start = 0;
+    let opening = 0;
+    let depth = 0;
+    for (let index = 0; index < text.length; index++) {
+        if (text[index] === '[') {
+            if (depth++ === 0) opening = index;
+        } else if (text[index] === ']' && depth > 0 && --depth === 0) {
+            content.append(document.createTextNode(text.slice(start, opening)));
+            const explanation = text.slice(opening + 1, index);
+            if (explanation.trim()) {
+                const note = element('span', '?', 'attribute-note');
+                note.title = explanation;
+                content.append(note);
+            } else {
+                content.append(document.createTextNode(text.slice(opening, index + 1)));
+            }
+            start = index + 1;
+        }
+    }
+    content.append(document.createTextNode(text.slice(start)));
+    node.replaceChildren(content);
 }
 
 function showError(error) {
@@ -47,7 +71,6 @@ function renderPersonal() {
     const types = room.attribute_types;
     const signature = JSON.stringify(types);
     if (typesSignature !== signature) {
-        hideNotesIn(byId('personal-body'));
         personalRows.clear();
         byId('personal-body').replaceChildren();
         const heading = element('tr');
@@ -123,7 +146,6 @@ function renderBoard() {
         }
         return row;
     });
-    hideNotesIn(byId('board-body'));
     byId('board-body').replaceChildren(...rows);
     byId('board-empty').hidden = rows.length > 0;
     byId('board-scroll').hidden = rows.length === 0;
