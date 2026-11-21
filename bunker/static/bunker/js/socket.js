@@ -9,7 +9,7 @@ function requestId() {
 }
 
 export class BunkerSocket {
-    constructor(code, {onState, onStatus, onError, onAck}) {
+    constructor(code, {onState, onStatus, onError, onAck = () => {}}) {
         this.code = code;
         this.callbacks = {onState, onStatus, onError, onAck};
         this.snapshot = null;

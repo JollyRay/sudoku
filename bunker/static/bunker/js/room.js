@@ -47,7 +47,6 @@ function showError(error) {
         ? 'Для игры ещё не добавлены все характеристики и сценарии. Сообщите об этом ведущему.'
         : error.message || 'Не удалось выполнить действие. Обновите данные и попробуйте снова.';
     byId('error-notice').hidden = false;
-    byId('action-feedback').textContent = '';
 }
 
 function hideError() {
@@ -255,7 +254,6 @@ function renderControls() {
 
 function act(type, payload) {
     hideError();
-    byId('action-feedback').textContent = '';
     client.mutate(type, payload);
 }
 
@@ -289,16 +287,6 @@ const client = new BunkerSocket(code, {
         renderControls();
     },
     onError: showError,
-    onAck(command) {
-        const messages = {
-            'round.generate': 'Новая игра началась. Все характеристики закрыты.',
-            'attribute.swap': 'Значения обменены.',
-            'attribute.replace': 'Характеристика заменена.',
-            'player.set_eliminated': command.payload.is_eliminated ? 'Игрок отмечен выбывшим.' : 'Игрок возвращён в игру.',
-            'attribute.set_revealed': command.payload.is_revealed ? 'Характеристика открыта всем.' : 'Характеристика скрыта.',
-        };
-        byId('action-feedback').textContent = messages[command.type];
-    },
 });
 
 byId('generate-button').addEventListener('click', () => {

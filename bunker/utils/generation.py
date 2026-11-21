@@ -71,11 +71,21 @@ def generate_attribute(attribute_type: CharacterAttributeType | str, *, rng: Ran
 
 
 def _render_abilities(candidates: list[Parameter], rng: Random) -> list[str]:
-    return [_render_attribute(_choose(candidates, rng, CharacterAttributeType.ABILITY.label), rng) for _ in range(2)]
+    remaining = list(candidates)
+    values = []
+    while remaining and len(values) < 2:
+        candidate = _choose(remaining, rng, CharacterAttributeType.ABILITY.label)
+        remaining.remove(candidate)
+        value = _render_attribute(candidate, rng)
+        if value not in values:
+            values.append(value)
+    if len(values) != 2:
+        raise GenerationError("NO_CANDIDATES", "Для персонажа нужны две разные возможности с положительным весом.")
+    return values
 
 
 def generate_abilities(*, rng: Random | None = None) -> list[str]:
-    """Draw two abilities with the same weights and formatting as other attributes."""
+    """Draw two distinct abilities by weight, without reusing a catalog template."""
     candidates = list(Parameter.objects.filter(attribute_type=CharacterAttributeType.ABILITY, weight__gt=0))
     return _render_abilities(candidates, rng if rng is not None else Random())
 
