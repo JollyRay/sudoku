@@ -23,7 +23,7 @@ from bunker.utils.generation import generate_attribute, generate_character, gene
 from bunker.utils.projections import project_room
 from bunker.utils.protocol import correlation_id, decode_message, envelope, error_message, read_request_id
 from bunker.utils.sessions import bind_instance, load_membership
-from bunker.utils.state import RoomRepository, closed_attributes
+from bunker.utils.state import RoomRepository, closed_attributes, empty_abilities
 from bunker.utils.types import CommandResult, RoomCommand, RoomState
 from bunker.utils.validators import ATTRIBUTE_RESULT_LIMIT
 
@@ -269,6 +269,7 @@ class BunkerConsumer(AsyncWebsocketConsumer):
             room["round_id"] = str(uuid4())
             for player_id, attributes in characters.items():
                 room["players"][player_id]["attributes"] = attributes
+                room["players"][player_id]["abilities"] = empty_abilities()
                 room["players"][player_id]["is_eliminated"] = False
 
         return await self._commit(command, payload, operate)
@@ -341,6 +342,24 @@ class BunkerConsumer(AsyncWebsocketConsumer):
             room["players"][self.player_id]["attributes"][payload["attribute_type"]]["is_revealed"] = payload[
                 "is_revealed"
             ]
+
+        return await self._commit(command, payload, operate)
+
+    @request_handlers("ability.update")
+    async def update_ability(self, command: RoomCommand) -> CommandResult:
+        """Save one of the connected player's two free-text abilities."""
+        payload = command_payload(command, "index", "value", "is_revealed")
+        if type(payload["index"]) is not int or payload["index"] not in (0, 1):
+            raise RoomError("INVALID_MESSAGE", "Номер возможности должен быть 0 или 1.")
+        payload["value"] = text_value(payload["value"], ATTRIBUTE_RESULT_LIMIT)
+        payload["is_revealed"] = boolean_value(payload["is_revealed"])
+
+        async def operate(room):
+            self._require_round(room)
+            room["players"][self.player_id]["abilities"][payload["index"]] = {
+                "value": payload["value"],
+                "is_revealed": payload["is_revealed"],
+            }
 
         return await self._commit(command, payload, operate)
 

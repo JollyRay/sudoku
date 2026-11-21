@@ -26,7 +26,8 @@ class CatalogMigrationTests(TransactionTestCase):
         }
         if "title" in columns:
             self.old_apps.get_model("bunker", "Parameter").objects.all().delete()
-        MigrationExecutor(connection).migrate(self.migrate_to)
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes("bunker"))
         super().tearDown()
 
     def test_existing_rows_keep_identity_weight_and_meaning(self) -> None:

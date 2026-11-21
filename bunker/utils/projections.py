@@ -20,7 +20,14 @@ def project_room(room: RoomState, viewer_id: str) -> dict:
             "instance_id": room["instance_id"],
             "round_id": room["round_id"],
             "host_player_id": room["host_player_id"],
-            "attribute_types": [{"value": kind.value, "label": kind.label} for kind in CharacterAttributeType],
+            "attribute_types": [
+                {"value": kind.value, "label": kind.label}
+                for kind in CharacterAttributeType.generated_types()
+            ],
+            "ability_type": {
+                "value": CharacterAttributeType.ABILITY.value,
+                "label": CharacterAttributeType.ABILITY.label,
+            },
             "scenario": (
                 {"name": room["scenario"]["name"], "text": room["scenario"]["text"]}
                 if room["scenario"] is not None
@@ -38,6 +45,10 @@ def project_room(room: RoomState, viewer_id: str) -> dict:
             "board": [
                 {
                     "player_id": player["id"],
+                    "abilities": [
+                        {"value": cell["value"] if cell["is_revealed"] else None, "is_revealed": cell["is_revealed"]}
+                        for cell in player["abilities"]
+                    ],
                     "attributes": {
                         kind: {
                             "value": cell["value"] if cell["is_revealed"] else None,
@@ -52,6 +63,7 @@ def project_room(room: RoomState, viewer_id: str) -> dict:
                 "player_id": viewer_id,
                 "is_host": room["host_player_id"] == viewer_id,
                 "attributes": deepcopy(viewer["attributes"]),
+                "abilities": deepcopy(viewer["abilities"]),
             },
         },
     }

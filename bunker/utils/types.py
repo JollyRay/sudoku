@@ -14,6 +14,7 @@ class RoomPlayer(TypedDict):
     joined_at: float
     is_eliminated: bool
     attributes: dict[str, CharacterAttribute]
+    abilities: list[CharacterAttribute]
     connections: dict[str, float]
 
 

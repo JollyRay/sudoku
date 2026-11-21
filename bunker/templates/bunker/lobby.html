@@ -28,7 +28,7 @@
             <button type="button" id="generate-button" class="button primary" disabled>Начать игру</button>
         </div>
         <div id="reset-confirmation" class="reset-confirmation" hidden>
-            <p>Новая игра заменит сценарий и все карточки, закроет характеристики и вернёт выбывших.</p>
+            <p>Новая игра заменит сценарий и все карточки, очистит возможности, закроет характеристики и вернёт выбывших.</p>
             <div class="button-row"><button type="button" id="confirm-reset" class="button primary">Начать новую игру</button><button type="button" id="cancel-reset" class="button secondary">Отмена</button></div>
         </div>
         <details id="admin-details">
@@ -58,6 +58,11 @@
             <div class="section-heading"><h2 id="personal-heading" tabindex="-1">Мои характеристики</h2><span id="personal-count" class="count-label" hidden></span></div>
             <p class="hint">Открывайте характеристики, которыми готовы поделиться со всеми.</p><p id="personal-empty" class="empty-message">Персонаж ещё не создан.</p>
             <table id="personal-table" hidden><caption class="visually-hidden">Личная карточка и раскрытие характеристик</caption><thead class="visually-hidden"><tr><th>Характеристика</th><th>Значение</th><th>Видимость</th></tr></thead><tbody id="personal-body"></tbody></table>
+            <section id="abilities-panel" class="abilities-panel" aria-labelledby="abilities-heading" hidden>
+                <h3 id="abilities-heading">Возможности</h3>
+                <p class="hint">Запишите две возможности персонажа. Сохранённый текст виден только вам, пока вы его не откроете.</p>
+                <div id="abilities-fields" class="abilities-fields"></div>
+            </section>
         </section>
         <section class="board-panel" aria-labelledby="board-heading">
             <div class="section-heading"><h2 id="board-heading" tabindex="-1">Общая таблица</h2><span id="player-count" class="count-label"></span></div>

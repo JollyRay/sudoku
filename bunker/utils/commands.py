@@ -56,7 +56,10 @@ def uuid_value(value: str) -> str:
 def attribute_type_value(value: str) -> str:
     """Read one supported character attribute type."""
     try:
-        return CharacterAttributeType(value).value
+        kind = CharacterAttributeType(value)
+        if kind not in CharacterAttributeType.generated_types():
+            raise ValueError
+        return kind.value
     except (ValueError, TypeError) as exc:
         raise RoomError("INVALID_ATTRIBUTE_TYPE", "Неизвестная характеристика.") from exc
 

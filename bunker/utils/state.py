@@ -30,6 +30,11 @@ def closed_attributes(values: dict[str, str]) -> dict:
     return {kind: {"value": value, "is_revealed": False} for kind, value in values.items()}
 
 
+def empty_abilities() -> list[dict]:
+    """Two independently editable, initially private ability slots."""
+    return [{"value": "", "is_revealed": False} for _ in range(2)]
+
+
 class RoomRepository:
     """Store each room in one CAS-protected document, never clearing a Redis DB."""
 
@@ -132,6 +137,9 @@ class RoomRepository:
                             "ROOM_EXPIRED",
                             "Под этим кодом создана другая комната. Войдите заново.",
                         )
+                    # Additive upgrade for rooms created before abilities were introduced.
+                    for player in room["players"].values():
+                        player.setdefault("abilities", empty_abilities())
                     now = self.clock()
                     self._prune_connections(room, now)
                     result = await action(room, now)
@@ -197,6 +205,7 @@ class RoomRepository:
                     "joined_at": now,
                     "is_eliminated": False,
                     "attributes": attributes,
+                    "abilities": empty_abilities(),
                     "connections": {},
                 }
                 room["players"][player_id] = player

@@ -73,11 +73,13 @@ def generate_character(*, rng: Random | None = None) -> dict[str, str]:
     """Return all ten attributes using one query, or raise without a partial result."""
     rng = rng if rng is not None else Random()
     # groupby needs adjacent rows of the same type; no ordering within a type is needed.
-    candidates = Parameter.objects.filter(weight__gt=0).order_by("attribute_type")
+    candidates = Parameter.objects.filter(
+        weight__gt=0, attribute_type__in=CharacterAttributeType.generated_types()
+    ).order_by("attribute_type")
     grouped = {kind: list(rows) for kind, rows in groupby(candidates, key=attrgetter("attribute_type"))}
     return {
         kind.value: _render_attribute(_choose(grouped.get(kind, []), rng, kind.label), rng)
-        for kind in CharacterAttributeType
+        for kind in CharacterAttributeType.generated_types()
     }
 
 

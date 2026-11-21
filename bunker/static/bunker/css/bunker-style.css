@@ -135,6 +135,14 @@ th, td { text-align: left; vertical-align: top; }
 .hidden-value { color: var(--bk-muted); font-size: .8rem; }
 .public-value { white-space: pre-wrap; }
 .attribute-note { color: var(--bk-primary); font-weight: 700; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.abilities-panel { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--bk-line); }
+.abilities-panel > .hint { margin-top: 8px; }
+.abilities-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.abilities-fields .hint { margin-top: 8px; }
+.abilities-fields .button-row { margin-top: 12px; }
+.ability-label { display: block; color: var(--bk-muted); font-size: .8rem; margin-bottom: 8px; }
+#public-table .board-abilities > th { color: var(--bk-muted); font-size: .8rem; font-weight: 500; }
+#public-table .board-abilities > td { width: auto; }
 #public-table .is-eliminated > * { background: #292b30; color: #b2b6c0; }
 #public-table .is-eliminated .player-status, #public-table .is-eliminated .self-label { color: inherit; }
 #public-table .is-eliminated .self-label { background: #3b3f48; }
@@ -174,4 +182,5 @@ th, td { text-align: left; vertical-align: top; }
 }
 @media (max-width: 540px) {
     #personal-body { grid-template-columns: minmax(0, 1fr); }
+    .abilities-fields { grid-template-columns: minmax(0, 1fr); }
 }

@@ -6,6 +6,7 @@ const code = root.dataset.roomCode;
 let room = null;
 let typesSignature = '';
 const personalRows = new Map();
+const abilityRows = new Map();
 const optionsCache = new WeakMap();
 let suspendedFocus = null;
 
@@ -119,9 +120,56 @@ function renderPersonal() {
     byId('personal-count').textContent = `${revealed} / ${types.length} открыто`;
 }
 
+function renderAbilities(reset) {
+    byId('abilities-panel').hidden = !room.round_id;
+    room.self.abilities.forEach((cell, index) => {
+        let nodes = abilityRows.get(index);
+        if (!nodes) {
+            const form = element('form');
+            const fieldset = element('fieldset');
+            const label = element('label', `Возможность ${index + 1}`);
+            const input = element('textarea');
+            input.id = `ability-${index}`;
+            input.rows = 3;
+            input.maxLength = 4000;
+            label.htmlFor = input.id;
+            const hint = element('p', '', 'hint');
+            hint.id = `${input.id}-status`;
+            input.setAttribute('aria-describedby', hint.id);
+            const controls = element('div', undefined, 'button-row');
+            const save = element('button', 'Сохранить', 'button secondary');
+            save.type = 'submit';
+            const reveal = element('button', 'Открыть', 'reveal-button');
+            reveal.type = 'button';
+            controls.append(save, reveal);
+            fieldset.append(label, input, hint, controls);
+            form.append(fieldset);
+            byId('abilities-fields').append(form);
+            nodes = {input, save, reveal, hint, fieldset, dirty: false};
+            abilityRows.set(index, nodes);
+            input.addEventListener('input', () => {
+                nodes.dirty = input.value !== room.self.abilities[index].value;
+                renderControls();
+            });
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                act('ability.update', {index, value: input.value, is_revealed: room.self.abilities[index].is_revealed});
+            });
+            reveal.addEventListener('click', () => {
+                act('ability.update', {index, value: input.value, is_revealed: !room.self.abilities[index].is_revealed});
+            });
+        }
+        // Presence updates and another player's moves must not erase a draft.
+        if (reset || !nodes.dirty || nodes.input.value === cell.value) {
+            nodes.input.value = cell.value;
+            nodes.dirty = false;
+        }
+    });
+}
+
 function renderBoard() {
-    const boards = new Map(room.board.map(board => [board.player_id, board.attributes]));
-    const rows = room.players.map(player => {
+    const boards = new Map(room.board.map(board => [board.player_id, board]));
+    const rows = room.players.flatMap(player => {
         const row = element('tr');
         row.dataset.playerId = player.id;
         row.classList.toggle('is-eliminated', player.is_eliminated);
@@ -136,7 +184,7 @@ function renderBoard() {
         if (statuses.length) name.append(element('span', statuses.join(', '), 'player-status'));
         row.append(name);
         for (const kind of room.attribute_types) {
-            const cell = boards.get(player.id)?.[kind.value];
+            const cell = boards.get(player.id)?.attributes[kind.value];
             const visible = Boolean(cell?.is_revealed);
             const value = element('td', undefined, visible ? 'public-value' : 'hidden-value');
             if (visible) renderNotes(value, cell.value);
@@ -144,12 +192,29 @@ function renderBoard() {
             value.dataset.attribute = kind.value;
             row.append(value);
         }
-        return row;
+        if (!room.round_id) return [row];
+        const abilities = element('tr', undefined, 'board-abilities');
+        abilities.classList.toggle('is-eliminated', player.is_eliminated);
+        const label = element('th', room.ability_type.label);
+        label.scope = 'row';
+        label.setAttribute('aria-label', `${player.nick}: ${room.ability_type.label}`);
+        abilities.append(label);
+        boards.get(player.id).abilities.forEach((cell, index) => {
+            const value = element('td');
+            value.colSpan = room.attribute_types.length / 2;
+            value.append(element('span', `Возможность ${index + 1}`, 'ability-label'));
+            const content = element('div', undefined, cell.is_revealed ? 'public-value' : 'hidden-value');
+            if (cell.is_revealed) renderNotes(content, cell.value || 'Не заполнено');
+            else content.textContent = 'Закрыто';
+            value.append(content);
+            abilities.append(value);
+        });
+        return [row, abilities];
     });
     byId('board-body').replaceChildren(...rows);
     byId('board-empty').hidden = rows.length > 0;
     byId('board-scroll').hidden = rows.length === 0;
-    byId('player-count').textContent = `Игроков: ${rows.length}`;
+    byId('player-count').textContent = `Игроков: ${room.players.length}`;
 }
 
 function renderAdmin() {
@@ -192,6 +257,18 @@ function renderControls() {
         byId(id).querySelector('fieldset').disabled = !enabled || !host || !started || (id === 'swap-form' && room.players.length < 2);
     }
     for (const {button} of personalRows.values()) button.disabled = !enabled || !started;
+    for (const [index, nodes] of abilityRows) {
+        const revealed = room.self.abilities[index].is_revealed;
+        nodes.fieldset.disabled = !enabled || !started;
+        nodes.save.disabled = !nodes.dirty;
+        nodes.reveal.textContent = nodes.dirty
+            ? revealed ? 'Сохранить и скрыть' : 'Сохранить и открыть'
+            : revealed ? 'Скрыть' : 'Открыть';
+        nodes.reveal.setAttribute('aria-pressed', String(revealed));
+        nodes.reveal.setAttribute('aria-label', `${nodes.reveal.textContent}: возможность ${index + 1}`);
+        nodes.fieldset.classList.toggle('is-revealed', revealed);
+        nodes.hint.textContent = nodes.dirty ? 'Есть несохранённые изменения.' : revealed ? 'Видно всем игрокам.' : 'Видно только вам.';
+    }
     root.setAttribute('aria-busy', String(Boolean(client.pending)));
     if (enabled && suspendedFocus) {
         if (document.activeElement === document.body && suspendedFocus.isConnected && !suspendedFocus.matches(':disabled')) {
@@ -217,6 +294,7 @@ const client = new BunkerSocket(code, {
         renderNotes(byId('scenario-text'), room.scenario?.text || (room.self.is_host ? 'Начните игру: у всех появятся персонажи и общий сценарий.' : 'Ведущий начнёт игру, когда все соберутся.'));
         if (previousRound !== room.round_id) byId('reset-confirmation').hidden = true;
         renderPersonal();
+        renderAbilities(previousRound !== room.round_id);
         renderBoard();
         renderAdmin();
         renderControls();
@@ -243,6 +321,7 @@ const client = new BunkerSocket(code, {
             'attribute.replace': 'Характеристика заменена.',
             'player.set_eliminated': command.payload.is_eliminated ? 'Игрок отмечен выбывшим.' : 'Игрок возвращён в игру.',
             'attribute.set_revealed': command.payload.is_revealed ? 'Характеристика открыта всем.' : 'Характеристика скрыта.',
+            'ability.update': command.payload.is_revealed ? 'Возможность сохранена и открыта всем.' : 'Возможность сохранена. Видно только вам.',
         };
         byId('action-feedback').textContent = messages[command.type];
     },
