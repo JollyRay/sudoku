@@ -22,7 +22,7 @@ def project_room(room: RoomState, viewer_id: str) -> dict:
             "host_player_id": room["host_player_id"],
             "attribute_types": [
                 {"value": kind.value, "label": kind.label}
-                for kind in CharacterAttributeType.generated_types()
+                for kind in CharacterAttributeType.primary_types()
             ],
             "ability_type": {
                 "value": CharacterAttributeType.ABILITY.value,

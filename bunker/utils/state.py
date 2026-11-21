@@ -7,15 +7,17 @@ from collections.abc import Awaitable, Callable
 from typing import TypeVar
 from uuid import uuid4
 
+from channels.db import database_sync_to_async
 from django.conf import settings
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, WatchError
 
 from bunker.utils.exceptions import RoomError
-from bunker.utils.types import CommandResult, RoomState
+from bunker.utils.generation import generate_abilities
+from bunker.utils.types import CharacterCard, CommandResult, GeneratedCharacter, RoomState
 
 _RoomResult = TypeVar("_RoomResult")
-CharacterFactory = Callable[[], Awaitable[dict[str, str]]]
+CharacterFactory = Callable[[], Awaitable[GeneratedCharacter]]
 
 
 def room_code(value: str) -> str:
@@ -31,8 +33,15 @@ def closed_attributes(values: dict[str, str]) -> dict:
 
 
 def empty_abilities() -> list[dict]:
-    """Two independently editable, initially private ability slots."""
+    """Two private slots while waiting for the round to start."""
     return [{"value": "", "is_revealed": False} for _ in range(2)]
+
+
+def closed_character(character: GeneratedCharacter) -> CharacterCard:
+    return {
+        "attributes": closed_attributes(character["attributes"]),
+        "abilities": [{"value": value, "is_revealed": False} for value in character["abilities"]],
+    }
 
 
 class RoomRepository:
@@ -46,6 +55,7 @@ class RoomRepository:
         ttl: int = 7200,
         lease_seconds: int = 75,
         retries: int = 3,
+        abilities_factory: Callable[[], Awaitable[list[str]]] | None = None,
     ) -> None:
         if min(ttl, lease_seconds, retries) <= 0:
             raise ValueError("TTL, connection lease and retries must be positive")
@@ -55,6 +65,7 @@ class RoomRepository:
         self.ttl = ttl
         self.lease_seconds = lease_seconds
         self.retries = retries
+        self.abilities_factory = abilities_factory or database_sync_to_async(generate_abilities)
 
     @property
     def client(self) -> Redis:
@@ -81,7 +92,7 @@ class RoomRepository:
     @staticmethod
     def _new_room(code: str) -> RoomState:
         return {
-            "schema_version": 1,
+            "schema_version": 2,
             "room_id": code,
             "instance_id": str(uuid4()),
             "revision": 0,
@@ -127,7 +138,7 @@ class RoomRepository:
                         room = self._new_room(code)
                     else:
                         room = json.loads(raw)
-                        if room.get("schema_version") != 1:
+                        if room.get("schema_version") not in (1, 2):
                             raise RoomError(
                                 "SERVICE_UNAVAILABLE",
                                 "Версия состояния комнаты не поддерживается.",
@@ -137,9 +148,14 @@ class RoomRepository:
                             "ROOM_EXPIRED",
                             "Под этим кодом создана другая комната. Войдите заново.",
                         )
-                    # Additive upgrade for rooms created before abilities were introduced.
-                    for player in room["players"].values():
-                        player.setdefault("abilities", empty_abilities())
+                    if room["schema_version"] == 1:
+                        for player in room["players"].values():
+                            player["abilities"] = [
+                                {"value": value, "is_revealed": False}
+                                for value in await self.abilities_factory()
+                            ] if room["round_id"] else empty_abilities()
+                        room["schema_version"] = 2
+                        room["revision"] += 1
                     now = self.clock()
                     self._prune_connections(room, now)
                     result = await action(room, now)
@@ -198,14 +214,15 @@ class RoomRepository:
                 raise RoomError("NICK_TAKEN", "Это имя уже занято в комнате.")
             player = room["players"].get(player_id)
             if player is None:
-                attributes = closed_attributes(await character_factory()) if room["round_id"] else {}
+                card = closed_character(await character_factory()) if room["round_id"] else {
+                    "attributes": {}, "abilities": empty_abilities(),
+                }
                 player = {
                     "id": player_id,
                     "nick": nick,
                     "joined_at": now,
                     "is_eliminated": False,
-                    "attributes": attributes,
-                    "abilities": empty_abilities(),
+                    **card,
                     "connections": {},
                 }
                 room["players"][player_id] = player

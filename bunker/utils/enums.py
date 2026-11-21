@@ -4,7 +4,7 @@ from django.db.models import TextChoices
 
 
 class CharacterAttributeType(TextChoices):
-    """Catalog types for generated characteristics and free-text abilities."""
+    """Catalog types for generated characteristics and abilities."""
 
     LIVING_CREATURE = "living_creature", "Живое существо"
     PHYSIQUE = "physique", "Телосложение"
@@ -19,6 +19,6 @@ class CharacterAttributeType(TextChoices):
     ABILITY = "ability", "Возможности"
 
     @classmethod
-    def generated_types(cls) -> tuple:
-        """The ten catalog-backed fields; abilities are filled in by the player."""
+    def primary_types(cls) -> tuple:
+        """The ten characteristics shown in the primary table."""
         return tuple(kind for kind in cls if kind != cls.ABILITY)

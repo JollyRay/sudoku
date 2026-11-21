@@ -29,7 +29,9 @@
     {"attribute_type":"backpack","name":"Блокнот, карандаши и карта местности","arguments":{},"weight":3},
     {"attribute_type":"additional_information","name":"Знает устройство фильтра воды","arguments":{},"weight":3},
     {"attribute_type":"additional_information","name":"Говорит на {language} языке","arguments":{"language":{"gap_type":"select","args":["английском","испанском","китайском"]}},"weight":5},
-    {"attribute_type":"additional_information","name":"Провёл {months} месяцев на полярной станции","arguments":{"months":{"gap_type":"range","min":3,"max":18}},"weight":1}
+    {"attribute_type":"additional_information","name":"Провёл {months} месяцев на полярной станции","arguments":{"months":{"gap_type":"range","min":3,"max":18}},"weight":1},
+    {"attribute_type":"ability","name":"Возможность 1 (заглушка)","arguments":{},"weight":1},
+    {"attribute_type":"ability","name":"Возможность 2 (заглушка)","arguments":{},"weight":1}
   ],
   "scenarios": [
     {"name":"После солнечной бури","template":"Солнечная буря вывела из строя электросети. В бункере есть продовольствие на {months} месяцев, фильтр воды и теплица. Снаружи связь отсутствует. Решите, какие навыки помогут группе пережить изоляцию.","arguments":{"months":{"gap_type":"range","min":6,"max":24}},"weight":5},

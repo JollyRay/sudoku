@@ -43,6 +43,20 @@ def command_metadata(command: RoomCommand) -> tuple[str, int]:
     return uuid_value(command["request_id"]), revision
 
 
+def attribute_payload(command: RoomCommand, *fields: str) -> dict:
+    """Read a characteristic target, requiring a slot only for abilities."""
+    raw = command.get("payload")
+    if not isinstance(raw, dict):
+        raise RoomError("INVALID_MESSAGE", "Некорректные параметры команды.")
+    kind = attribute_type_value(raw.get("attribute_type"))
+    slot = ("ability_index",) if kind == CharacterAttributeType.ABILITY else ()
+    payload = command_payload(command, "attribute_type", *fields, *slot)
+    payload["attribute_type"] = kind
+    if slot and (type(payload["ability_index"]) is not int or payload["ability_index"] not in (0, 1)):
+        raise RoomError("INVALID_MESSAGE", "Номер возможности должен быть 0 или 1.")
+    return payload
+
+
 def uuid_value(value: str) -> str:
     """Normalize one UUID received at an input boundary."""
     if not isinstance(value, str):
@@ -56,10 +70,7 @@ def uuid_value(value: str) -> str:
 def attribute_type_value(value: str) -> str:
     """Read one supported character attribute type."""
     try:
-        kind = CharacterAttributeType(value)
-        if kind not in CharacterAttributeType.generated_types():
-            raise ValueError
-        return kind.value
+        return CharacterAttributeType(value).value
     except (ValueError, TypeError) as exc:
         raise RoomError("INVALID_ATTRIBUTE_TYPE", "Неизвестная характеристика.") from exc
 

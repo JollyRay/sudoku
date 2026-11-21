@@ -27,7 +27,7 @@
 
 ```python
 generate_attribute(CharacterAttributeType.PROFESSION, rng=Random(42))  # готовая строка
-generate_character(rng=Random(42))  # dict из всех 10 типов, один запрос к БД
+generate_character(rng=Random(42))  # attributes: 10 типов; abilities: 2 значения, один запрос к БД
 generate_scenario(rng=Random(42))  # {template_id, name, text}
 render_template(template, arguments, rng=Random(42))  # форматирование без запроса к БД
 ```

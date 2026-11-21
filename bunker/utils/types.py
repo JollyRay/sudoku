@@ -8,13 +8,21 @@ class CharacterAttribute(TypedDict):
     is_revealed: bool
 
 
-class RoomPlayer(TypedDict):
+class GeneratedCharacter(TypedDict):
+    attributes: dict[str, str]
+    abilities: list[str]
+
+
+class CharacterCard(TypedDict):
+    attributes: dict[str, CharacterAttribute]
+    abilities: list[CharacterAttribute]
+
+
+class RoomPlayer(CharacterCard):
     id: str
     nick: str
     joined_at: float
     is_eliminated: bool
-    attributes: dict[str, CharacterAttribute]
-    abilities: list[CharacterAttribute]
     connections: dict[str, float]
 
 

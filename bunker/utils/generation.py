@@ -8,6 +8,7 @@ from typing import TypedDict, TypeVar
 from bunker.models import Parameter, Scenario
 from bunker.utils.enums import CharacterAttributeType
 from bunker.utils.exceptions import GenerationError
+from bunker.utils.types import GeneratedCharacter
 
 
 class GeneratedScenario(TypedDict):
@@ -69,17 +70,28 @@ def generate_attribute(attribute_type: CharacterAttributeType | str, *, rng: Ran
     return _render_attribute(_choose(candidates, rng, kind.label), rng)
 
 
-def generate_character(*, rng: Random | None = None) -> dict[str, str]:
-    """Return all ten attributes using one query, or raise without a partial result."""
+def _render_abilities(candidates: list[Parameter], rng: Random) -> list[str]:
+    return [_render_attribute(_choose(candidates, rng, CharacterAttributeType.ABILITY.label), rng) for _ in range(2)]
+
+
+def generate_abilities(*, rng: Random | None = None) -> list[str]:
+    """Draw two abilities with the same weights and formatting as other attributes."""
+    candidates = list(Parameter.objects.filter(attribute_type=CharacterAttributeType.ABILITY, weight__gt=0))
+    return _render_abilities(candidates, rng if rng is not None else Random())
+
+
+def generate_character(*, rng: Random | None = None) -> GeneratedCharacter:
+    """Generate ten characteristics and two abilities with one catalog query."""
     rng = rng if rng is not None else Random()
     # groupby needs adjacent rows of the same type; no ordering within a type is needed.
-    candidates = Parameter.objects.filter(
-        weight__gt=0, attribute_type__in=CharacterAttributeType.generated_types()
-    ).order_by("attribute_type")
+    candidates = Parameter.objects.filter(weight__gt=0).order_by("attribute_type")
     grouped = {kind: list(rows) for kind, rows in groupby(candidates, key=attrgetter("attribute_type"))}
     return {
-        kind.value: _render_attribute(_choose(grouped.get(kind, []), rng, kind.label), rng)
-        for kind in CharacterAttributeType.generated_types()
+        "attributes": {
+            kind.value: _render_attribute(_choose(grouped.get(kind, []), rng, kind.label), rng)
+            for kind in CharacterAttributeType.primary_types()
+        },
+        "abilities": _render_abilities(grouped.get(CharacterAttributeType.ABILITY, []), rng),
     }
 
 

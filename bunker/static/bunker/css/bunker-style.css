@@ -122,13 +122,14 @@ th, td { text-align: left; vertical-align: top; }
 .reveal-button:hover:not(:disabled) { background: var(--bk-raised); }
 .is-revealed .reveal-button:not(:disabled) { background: #263a58; border-color: var(--bk-primary); }
 .table-scroll { margin-top: 20px; overflow: auto; max-height: 640px; border: 1px solid var(--bk-line); border-radius: 6px; scrollbar-color: var(--bk-control-line) var(--bk-ground); scrollbar-width: auto; }
-#public-table { table-layout: fixed; }
-#public-table th, #public-table td { padding: 14px 10px; border-bottom: 1px solid var(--bk-line); border-right: 1px solid var(--bk-line); }
-#public-table thead th { position: sticky; top: 0; background: var(--bk-raised); font-size: .8rem; font-weight: 650; z-index: 2; }
-#public-table tr > :first-child { position: sticky; left: 0; width: 120px; background: var(--bk-surface); z-index: 1; }
-#public-table thead tr > :first-child { z-index: 3; background: #2c3544; }
-#public-table tr:last-child > * { border-bottom: 0; }
-#public-table tr > :last-child { width: 156px; border-right: 0; }
+.public-table { table-layout: fixed; }
+.public-table th, .public-table td { padding: 14px 10px; border-bottom: 1px solid var(--bk-line); border-right: 1px solid var(--bk-line); }
+.public-table thead th { position: sticky; top: 0; background: var(--bk-raised); font-size: .8rem; font-weight: 650; z-index: 2; }
+.public-table tr > :first-child { position: sticky; left: 0; width: 120px; background: var(--bk-surface); z-index: 1; }
+.public-table thead tr > :first-child { z-index: 3; background: #2c3544; }
+.public-table tr:last-child > * { border-bottom: 0; }
+.public-table tr > :last-child { border-right: 0; }
+#public-table tr > :last-child { width: 156px; }
 .board-name { display: block; font-weight: 650; }
 .self-label { display: inline-block; margin-top: 5px; padding: 1px 7px; background: var(--bk-raised); color: var(--bk-primary); border-radius: 4px; font-size: .75rem; font-weight: 600; }
 .player-status { display: block; margin-top: 5px; font-weight: 400; color: var(--bk-muted); font-size: .78rem; }
@@ -138,14 +139,12 @@ th, td { text-align: left; vertical-align: top; }
 .abilities-panel { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--bk-line); }
 .abilities-panel > .hint { margin-top: 8px; }
 .abilities-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-.abilities-fields .hint { margin-top: 8px; }
-.abilities-fields .button-row { margin-top: 12px; }
-.ability-label { display: block; color: var(--bk-muted); font-size: .8rem; margin-bottom: 8px; }
-#public-table .board-abilities > th { color: var(--bk-muted); font-size: .8rem; font-weight: 500; }
-#public-table .board-abilities > td { width: auto; }
-#public-table .is-eliminated > * { background: #292b30; color: #b2b6c0; }
-#public-table .is-eliminated .player-status, #public-table .is-eliminated .self-label { color: inherit; }
-#public-table .is-eliminated .self-label { background: #3b3f48; }
+.personal-ability { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding-top: 16px; }
+.personal-ability h4 { grid-column: 1 / -1; margin: 0; color: var(--bk-muted); font-size: .8rem; font-weight: 600; }
+.personal-ability .personal-value { white-space: pre-wrap; align-self: center; font-size: .875rem; }
+.public-table tr.is-eliminated > * { background: #292b30; color: #b2b6c0; }
+.public-table .is-eliminated .player-status, .public-table .is-eliminated .self-label { color: inherit; }
+.public-table .is-eliminated .self-label { background: #3b3f48; }
 .board-scroll-hint { display: none; }
 
 @media (max-width: 1200px) {
@@ -178,7 +177,7 @@ th, td { text-align: left; vertical-align: top; }
     .personal-panel, .board-panel { padding: 20px 16px; }
     .section-heading h2 { font-size: 1.2rem; }
     .notice { padding: 16px; }
-    #public-table tr > :first-child { width: 110px; padding: 12px; }
+    .public-table tr > :first-child { width: 110px; padding: 12px; }
 }
 @media (max-width: 540px) {
     #personal-body { grid-template-columns: minmax(0, 1fr); }

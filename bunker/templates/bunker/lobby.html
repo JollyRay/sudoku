@@ -28,7 +28,7 @@
             <button type="button" id="generate-button" class="button primary" disabled>Начать игру</button>
         </div>
         <div id="reset-confirmation" class="reset-confirmation" hidden>
-            <p>Новая игра заменит сценарий и все карточки, очистит возможности, закроет характеристики и вернёт выбывших.</p>
+            <p>Новая игра заменит сценарий, характеристики и возможности, скроет все поля и вернёт выбывших.</p>
             <div class="button-row"><button type="button" id="confirm-reset" class="button primary">Начать новую игру</button><button type="button" id="cancel-reset" class="button secondary">Отмена</button></div>
         </div>
         <details id="admin-details">
@@ -60,7 +60,7 @@
             <table id="personal-table" hidden><caption class="visually-hidden">Личная карточка и раскрытие характеристик</caption><thead class="visually-hidden"><tr><th>Характеристика</th><th>Значение</th><th>Видимость</th></tr></thead><tbody id="personal-body"></tbody></table>
             <section id="abilities-panel" class="abilities-panel" aria-labelledby="abilities-heading" hidden>
                 <h3 id="abilities-heading">Возможности</h3>
-                <p class="hint">Запишите две возможности персонажа. Сохранённый текст виден только вам, пока вы его не откроете.</p>
+                <p class="hint">Открывайте возможности, которыми готовы поделиться со всеми.</p>
                 <div id="abilities-fields" class="abilities-fields"></div>
             </section>
         </section>
@@ -68,7 +68,18 @@
             <div class="section-heading"><h2 id="board-heading" tabindex="-1">Общая таблица</h2><span id="player-count" class="count-label"></span></div>
             <p class="hint" id="board-hint">Закрытые характеристики видны только их владельцам.<span class="board-scroll-hint"> Прокрутите таблицу, чтобы увидеть все поля.</span></p><p id="board-empty" class="empty-message">Подключаемся к игрокам…</p>
             <div id="board-scroll" class="table-scroll" role="region" tabindex="0" aria-labelledby="board-heading" aria-describedby="board-hint" hidden>
-                <table id="public-table"><caption class="visually-hidden">Открытые характеристики всех игроков</caption><thead id="board-head"></thead><tbody id="board-body"></tbody></table>
+                <table id="public-table" class="public-table"><caption class="visually-hidden">Открытые характеристики всех игроков</caption><thead id="board-head"></thead><tbody id="board-body"></tbody></table>
+            </div>
+        </section>
+        <section class="board-panel" aria-labelledby="abilities-board-heading">
+            <div class="section-heading"><h2 id="abilities-board-heading">Открытые возможности</h2></div>
+            <p class="hint" id="abilities-board-hint">Здесь появляются возможности, которые игроки открыли всем.</p>
+            <div id="abilities-board-scroll" class="table-scroll" role="region" tabindex="0" aria-labelledby="abilities-board-heading" aria-describedby="abilities-board-hint" hidden>
+                <table id="abilities-table" class="public-table">
+                    <caption class="visually-hidden">Открытые возможности всех игроков</caption>
+                    <thead><tr><th scope="col">Игрок</th><th scope="col">Возможность 1</th><th scope="col">Возможность 2</th></tr></thead>
+                    <tbody id="abilities-board-body"></tbody>
+                </table>
             </div>
         </section>
     </div>

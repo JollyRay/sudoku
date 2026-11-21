@@ -11,20 +11,21 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 
 from bunker.utils.commands import (
     CommandHandlers,
-    attribute_type_value,
+    attribute_payload,
     boolean_value,
     command_metadata,
     command_payload,
     text_value,
     uuid_value,
 )
+from bunker.utils.enums import CharacterAttributeType
 from bunker.utils.exceptions import GenerationError, RoomError
 from bunker.utils.generation import generate_attribute, generate_character, generate_scenario
 from bunker.utils.projections import project_room
 from bunker.utils.protocol import correlation_id, decode_message, envelope, error_message, read_request_id
 from bunker.utils.sessions import bind_instance, load_membership
-from bunker.utils.state import RoomRepository, closed_attributes, empty_abilities
-from bunker.utils.types import CommandResult, RoomCommand, RoomState
+from bunker.utils.state import RoomRepository, closed_character
+from bunker.utils.types import CommandResult, GeneratedCharacter, RoomCommand, RoomState
 from bunker.utils.validators import ATTRIBUTE_RESULT_LIMIT
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ class BunkerConsumer(AsyncWebsocketConsumer):
         self,
         *args,
         repository: RoomRepository | None = None,
-        character_factory: Callable[[], Awaitable[dict[str, str]]] | None = None,
+        character_factory: Callable[[], Awaitable[GeneratedCharacter]] | None = None,
         scenario_factory: Callable[[], Awaitable[dict]] | None = None,
         attribute_factory: Callable[[str], Awaitable[str]] | None = None,
         **kwargs,
@@ -264,12 +265,11 @@ class BunkerConsumer(AsyncWebsocketConsumer):
         async def operate(room):
             self._require_host(room)
             scenario = await self.scenario_factory()
-            characters = {player_id: closed_attributes(await self.character_factory()) for player_id in room["players"]}
+            characters = {player_id: closed_character(await self.character_factory()) for player_id in room["players"]}
             room["scenario"] = scenario
             room["round_id"] = str(uuid4())
-            for player_id, attributes in characters.items():
-                room["players"][player_id]["attributes"] = attributes
-                room["players"][player_id]["abilities"] = empty_abilities()
+            for player_id, card in characters.items():
+                room["players"][player_id].update(card)
                 room["players"][player_id]["is_eliminated"] = False
 
         return await self._commit(command, payload, operate)
@@ -277,20 +277,19 @@ class BunkerConsumer(AsyncWebsocketConsumer):
     @request_handlers("attribute.swap")
     async def swap_attribute(self, command: RoomCommand) -> CommandResult:
         """Exchange two players' values while retaining their disclosure flags."""
-        payload = command_payload(command, "player_ids", "attribute_type")
+        payload = attribute_payload(command, "player_ids")
         ids = payload["player_ids"]
         if not isinstance(ids, list) or len(ids) != 2:
             raise RoomError("INVALID_MESSAGE", "Выберите двух игроков для обмена.")
         payload["player_ids"] = [uuid_value(value) for value in ids]
         if payload["player_ids"][0] == payload["player_ids"][1]:
             raise RoomError("INVALID_MESSAGE", "Для обмена нужны разные игроки.")
-        payload["attribute_type"] = attribute_type_value(payload["attribute_type"])
 
         async def operate(room):
             self._require_host(room)
             self._require_round(room)
             first, second = [
-                self._player(room, player_id)["attributes"][payload["attribute_type"]]
+                self._attribute(self._player(room, player_id), payload)
                 for player_id in payload["player_ids"]
             ]
             first["value"], second["value"] = second["value"], first["value"]
@@ -300,9 +299,8 @@ class BunkerConsumer(AsyncWebsocketConsumer):
     @request_handlers("attribute.replace")
     async def replace_attribute(self, command: RoomCommand) -> CommandResult:
         """Replace one value, generating a random value when the text is empty."""
-        payload = command_payload(command, "player_id", "attribute_type", "value")
+        payload = attribute_payload(command, "player_id", "value")
         payload["player_id"] = uuid_value(payload["player_id"])
-        payload["attribute_type"] = attribute_type_value(payload["attribute_type"])
         payload["value"] = text_value(payload["value"], ATTRIBUTE_RESULT_LIMIT)
 
         async def operate(room):
@@ -312,7 +310,7 @@ class BunkerConsumer(AsyncWebsocketConsumer):
             value = payload["value"]
             if not value.strip():
                 value = await self.attribute_factory(payload["attribute_type"])
-            player["attributes"][payload["attribute_type"]]["value"] = value
+            self._attribute(player, payload)["value"] = value
 
         return await self._commit(command, payload, operate)
 
@@ -333,35 +331,22 @@ class BunkerConsumer(AsyncWebsocketConsumer):
     @request_handlers("attribute.set_revealed")
     async def set_revealed(self, command: RoomCommand) -> CommandResult:
         """Reveal or hide a field belonging to the connected player."""
-        payload = command_payload(command, "attribute_type", "is_revealed")
-        payload["attribute_type"] = attribute_type_value(payload["attribute_type"])
+        payload = attribute_payload(command, "is_revealed")
         payload["is_revealed"] = boolean_value(payload["is_revealed"])
 
         async def operate(room):
             self._require_round(room)
-            room["players"][self.player_id]["attributes"][payload["attribute_type"]]["is_revealed"] = payload[
+            self._attribute(room["players"][self.player_id], payload)["is_revealed"] = payload[
                 "is_revealed"
             ]
 
         return await self._commit(command, payload, operate)
 
-    @request_handlers("ability.update")
-    async def update_ability(self, command: RoomCommand) -> CommandResult:
-        """Save one of the connected player's two free-text abilities."""
-        payload = command_payload(command, "index", "value", "is_revealed")
-        if type(payload["index"]) is not int or payload["index"] not in (0, 1):
-            raise RoomError("INVALID_MESSAGE", "Номер возможности должен быть 0 или 1.")
-        payload["value"] = text_value(payload["value"], ATTRIBUTE_RESULT_LIMIT)
-        payload["is_revealed"] = boolean_value(payload["is_revealed"])
-
-        async def operate(room):
-            self._require_round(room)
-            room["players"][self.player_id]["abilities"][payload["index"]] = {
-                "value": payload["value"],
-                "is_revealed": payload["is_revealed"],
-            }
-
-        return await self._commit(command, payload, operate)
+    @staticmethod
+    def _attribute(player: dict, payload: dict) -> dict:
+        if payload["attribute_type"] == CharacterAttributeType.ABILITY:
+            return player["abilities"][payload["ability_index"]]
+        return player["attributes"][payload["attribute_type"]]
 
     async def _commit(
         self, command: RoomCommand, payload: dict, operation: Callable[[RoomState], Awaitable[None]]
