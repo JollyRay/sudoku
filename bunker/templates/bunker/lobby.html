@@ -1,99 +1,85 @@
-{% extends "base.html" %}
+{% extends "bunker/base.html" %}
 {% load static %}
-
+{% block title %}Лобби {{ room_code }} — Бункер{% endblock %}
 {% block content %}
-
-<!-- Admin Menu Section -->
-<div class="admin-menu" id="adminMenu" style="display: none;">
-    <h2>Admin Controls</h2>
-    <div class="admin-controls">
-        <button class="btn-admin" id="initLobbyBtn">🔄 Initialize Lobby</button>
-        
-        <!-- Swap Parameters Section -->
-        <div class="admin-control-group">
-            <label for="swapMember1">Player 1:</label>
-            <select id="swapMember1" class="admin-select">
-                <option value="">Select player</option>
-            </select>
-            
-            <label for="swapMember2">Player 2:</label>
-            <select id="swapMember2" class="admin-select">
-                <option value="">Select player</option>
-            </select>
-            
-            <label for="swapParam">Parameter:</label>
-            <select id="swapParam" class="admin-select param-select">
-                <option value="">Select parameter</option>
-            </select>
-            
-            <button class="btn-admin" id="swapParamBtn">⇄ Swap Parameters</button>
+<main id="main" class="lobby-layout" data-room-code="{{ room_code }}">
+    <header class="room-header">
+        <div class="room-title"><h1>Бункер</h1><p>Лобби <strong>{{ room_code }}</strong></p></div>
+        <div class="room-session">
+            <span class="player-name">{{ nick }}</span>
+            <span id="connection-status" class="connection-status" data-state="connecting" role="status">Подключаемся…</span>
+            <a href="{% url 'bunker_hub' %}" class="quiet-link">Выйти из комнаты</a>
         </div>
-        
-        <!-- Steal Parameters Section -->
-        <div class="admin-control-group">
-            <label for="stealFromMember">Steal From:</label>
-            <select id="stealFromMember" class="admin-select">
-                <option value="">Select player</option>
-            </select>
-            
-            <label for="stealToMember">Steal To:</label>
-            <select id="stealToMember" class="admin-select">
-                <option value="">Select player</option>
-            </select>
-            
-            <label for="stealParam">Parameter:</label>
-            <select id="stealParam" class="admin-select param-select">
-                <option value="">Select parameter</option>
-            </select>
-            
-            <button class="btn-admin" id="stealParamBtn">→ Steal Parameter</button>
+    </header>
+    <noscript><p class="notice error">Для игры нужен JavaScript. Включите его в браузере и обновите страницу.</p></noscript>
+    <div id="connection-notice" class="notice" hidden>
+        <p id="connection-detail"></p><button type="button" id="reconnect-button" class="button secondary" hidden>Подключиться сейчас</button>
+        <a href="{% url 'bunker_hub' %}" id="return-to-entry" class="button secondary" hidden>Войти заново</a>
+    </div>
+    <div id="error-notice" class="notice error" role="alert" hidden><p id="error-message"></p><button type="button" id="dismiss-error" class="text-button">Скрыть сообщение</button></div>
+    <section class="scenario-panel" aria-labelledby="scenario-heading">
+        <div class="section-heading"><h2 id="scenario-heading">Сценарий</h2><span id="round-status" class="muted">Ожидание игры</span></div>
+        <h3 id="scenario-name" hidden></h3><p id="scenario-text">Сценарий появится после начала игры.</p>
+    </section>
+    <section id="admin-panel" class="admin-panel" aria-labelledby="admin-heading" hidden>
+        <div class="section-heading">
+            <div><h2 id="admin-heading" tabindex="-1">Управление игрой</h2><p class="hint">Вы ведущий этого лобби.</p></div>
+            <button type="button" id="generate-button" class="button primary" disabled>Начать игру</button>
         </div>
-        
-        <!-- Set Parameters Section -->
-        <div class="admin-control-group">
-            <label for="setMember">Player:</label>
-            <select id="setMember" class="admin-select">
-                <option value="">Select player</option>
-            </select>
-            
-            <label for="setParam">Parameter:</label>
-            <select id="setParam" class="admin-select param-select">
-                <option value="">Select parameter</option>
-            </select>
-            
-            <label for="setParamValue">Value:</label>
-            <input type="text" id="setParamValue" class="admin-input" placeholder="Enter new value">
-            
-            <button class="btn-admin" id="setParamBtn">✎ Set Parameter</button>
+        <div id="reset-confirmation" class="reset-confirmation" hidden>
+            <p>Новая игра заменит сценарий, характеристики и возможности, скроет все поля и вернёт выбывших.</p>
+            <div class="button-row"><button type="button" id="confirm-reset" class="button primary">Начать новую игру</button><button type="button" id="cancel-reset" class="button secondary">Отмена</button></div>
         </div>
+        <details id="admin-details">
+            <summary>Обмен, замена и выбывание</summary>
+            <div class="admin-forms">
+                <form id="swap-form"><fieldset disabled><legend>Обменять характеристику</legend>
+                    <label for="swap-first">Первый игрок</label><select id="swap-first" required></select>
+                    <label for="swap-second">Второй игрок</label><select id="swap-second" required></select>
+                    <label for="swap-type">Характеристика</label><select id="swap-type" required></select>
+                    <p class="hint" id="swap-hint">Выберите двух разных игроков.</p><button type="submit" class="button secondary">Обменять значения</button>
+                </fieldset></form>
+                <form id="replace-form"><fieldset disabled><legend>Заменить характеристику</legend>
+                    <label for="replace-player">Игрок</label><select id="replace-player" required></select>
+                    <label for="replace-type">Характеристика</label><select id="replace-type" required></select>
+                    <label for="replacement-value">Новое значение</label><textarea id="replacement-value" rows="2" maxlength="4000" aria-describedby="replacement-hint"></textarea>
+                    <p class="hint" id="replacement-hint">Оставьте пустым для случайного значения.</p><button type="submit" class="button secondary">Заменить значение</button>
+                </fieldset></form>
+                <form id="eliminate-form"><fieldset disabled><legend>Изменить статус игрока</legend>
+                    <label for="eliminate-player">Игрок</label><select id="eliminate-player" required></select>
+                    <p id="eliminate-status" class="hint">Выбывший остаётся в лобби и видит свою карточку.</p><button type="submit" id="eliminate-button" class="button secondary">Отметить выбывшим</button>
+                </fieldset></form>
+            </div>
+        </details>
+    </section>
+    <div class="game-tables">
+        <section class="personal-panel" aria-labelledby="personal-heading">
+            <div class="section-heading"><h2 id="personal-heading" tabindex="-1">Мои характеристики</h2><span id="personal-count" class="count-label" hidden></span></div>
+            <p id="personal-empty" class="empty-message">Персонаж ещё не создан.</p>
+            <table id="personal-table" hidden><caption class="visually-hidden">Личная карточка и раскрытие характеристик</caption><thead class="visually-hidden"><tr><th>Характеристика</th><th>Значение</th><th>Видимость</th></tr></thead><tbody id="personal-body"></tbody></table>
+            <section id="abilities-panel" class="abilities-panel" aria-labelledby="abilities-heading" hidden>
+                <h3 id="abilities-heading">Возможности</h3>
+                <div id="abilities-fields" class="abilities-fields"></div>
+            </section>
+        </section>
+        <section class="board-panel" aria-labelledby="board-heading">
+            <div class="section-heading"><h2 id="board-heading" tabindex="-1">Общая таблица</h2><span id="player-count" class="count-label"></span></div>
+            <p class="hint board-scroll-hint" id="board-hint">Прокрутите таблицу, чтобы увидеть все поля.</p><p id="board-empty" class="empty-message">Подключаемся к игрокам…</p>
+            <div id="board-scroll" class="table-scroll" role="region" tabindex="0" aria-labelledby="board-heading" aria-describedby="board-hint" hidden>
+                <table id="public-table" class="public-table"><caption class="visually-hidden">Открытые характеристики всех игроков</caption><thead id="board-head"></thead><tbody id="board-body"></tbody></table>
+            </div>
+        </section>
+        <section class="board-panel" aria-labelledby="abilities-board-heading">
+            <div class="section-heading"><h2 id="abilities-board-heading">Открытые возможности</h2></div>
+            <div id="abilities-board-scroll" class="table-scroll" role="region" tabindex="0" aria-labelledby="abilities-board-heading" hidden>
+                <table id="abilities-table" class="public-table">
+                    <caption class="visually-hidden">Открытые возможности всех игроков</caption>
+                    <thead><tr><th scope="col">Игрок</th><th scope="col">Возможность 1</th><th scope="col">Возможность 2</th></tr></thead>
+                    <tbody id="abilities-board-body"></tbody>
+                </table>
+            </div>
+        </section>
     </div>
-</div>
-
-<!-- Personal Data Section -->
-<div class="personal-data-container">
-    <h2>Your Character</h2>
-    <div class="personal-param-grid" id="personalTable">
-        <!-- Personal parameters will be added here by JavaScript -->
-    </div>
-</div>
-
-<!-- Game Table Section -->
-<div class="table-container">
-    <div class="table-header">
-        <h2>Bunker Game Table</h2>
-        <button class="btn-admin" id="toggleViewBtn" type="button">Switch to table view</button>
-    </div>
-    <div class="grid-table card-mode" id="gameTable" data-view="card">
-        <!-- Member cards will be added here by JavaScript -->
-    </div>
-</div>
+</main>
 {% endblock %}
-
-{% block extra_style %}
-<link rel="stylesheet" href="{% static 'bunker/css/bunker-style.css' %}">
-{% endblock %}
-
-{% block extra_script %}
-{{ room_code|json_script:"room-code" }}
-<script src="{% static 'bunker/js/bunkerWebsocket.js' %}"></script>
-{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'bunker/js/room.js' %}"></script>{% endblock %}

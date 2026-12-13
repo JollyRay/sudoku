@@ -1,8 +1,26 @@
 from django.contrib import admin
+from django.db import models
 
-from .models import Parameter, Tag
+from bunker.forms import CatalogArgumentsField
+from bunker.models import Parameter, Scenario
 
-# Register your models here.
 
-admin.site.register(Parameter)
-admin.site.register(Tag)
+@admin.register(Parameter)
+class ParameterAdmin(admin.ModelAdmin):
+    """Manage attribute templates with model-backed JSON validation."""
+
+    list_display = ("id", "attribute_type", "name", "weight")
+    list_filter = ("attribute_type",)
+    search_fields = ("name",)
+    ordering = ("attribute_type", "id")
+    formfield_overrides = {models.JSONField: {"form_class": CatalogArgumentsField}}
+
+
+@admin.register(Scenario)
+class ScenarioAdmin(admin.ModelAdmin):
+    """Manage the shared scenario catalog."""
+
+    list_display = ("id", "name", "weight")
+    search_fields = ("name", "template")
+    ordering = ("id",)
+    formfield_overrides = {models.JSONField: {"form_class": CatalogArgumentsField}}

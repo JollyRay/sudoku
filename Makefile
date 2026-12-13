@@ -10,3 +10,7 @@ init: install
 
 install:
 	pip install -r requirements.txt
+
+.PHONY: seed-bunker
+seed-bunker:
+	python manage.py seed_bunker

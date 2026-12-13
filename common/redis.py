@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 from redis.exceptions import ConnectionError, ResponseError, TimeoutError, WatchError
 
 from common.dataclass.singleton import Singleton
-from sudoku.settings import REDIS_HOST
+from sudoku.settings import REDIS_HOST, REDIS_PORT
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ class ExpiringValue:
 @dataclass
 class RedisConfig:
     host: str = REDIS_HOST
-    port: int = 6379
+    port: int = REDIS_PORT
     db: int = 1
     password: str | None = None
     max_connections: int = 50
