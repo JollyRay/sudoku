@@ -2,7 +2,7 @@ import { renderBoard } from './board.js?v=17';
 import { createInputController } from './input.js?v=19';
 import { loadSymbolSheet, renderSymbol, disposeSymbolSheet } from './symbols.js?v=12';
 import { createEffectsController, effectBadges } from './effects.js?v=17';
-import { mountLayout } from './layout.js?v=13';
+import { mountLayout } from './layout.js?v=20';
 import { mountTwitchSettings } from './twitch.js?v=15';
 import { createEventBindings } from './events.js?v=12';
 
@@ -90,10 +90,6 @@ export function mountGame(root, { store, config, network }) {
     bind($('difficulty'), 'change', (e) => config.setPreference('difficulty', e.target.value));
     bind($('board-size'), 'change', (e) => config.setPreference('size', Number(e.target.value)));
     bind($('generate-board'), 'click', () => network.requestBoardGeneration(config.preferences.difficulty, config.preferences.size));
-    bind($('opponent-list'), 'click', (e) => {
-        const button = e.target.closest('[data-opponent]');
-        if (button) config.setPreference('selectedOpponent', button.dataset.opponent);
-    });
     const fillSelect = (el, options, value) => {
         const signature = JSON.stringify(options);
         if (el.dataset.options !== signature) {
@@ -102,20 +98,32 @@ export function mountGame(root, { store, config, network }) {
         }
         el.value = value ?? '';
     };
-    let opponent = null;
-    const effectNames = new Set();
     const effects = createEffectsController({ now: () => Date.now() + config.runtime.clockOffset, onChange: () => render() });
-    const participantButtons = new Map();
     const layout = mountLayout(root);
+    const opponents = new Map();
+    let panelSequence = 0;
+    function createOpponent(name) {
+        const panel = $('opponent-template').content.firstElementChild.cloneNode(true);
+        panel.id = `opponent-panel-${++panelSequence}`;
+        panel.setAttribute('aria-label', `Соперник ${name}`);
+        panel.querySelector('.player-name').textContent = name;
+        const handle = panel.querySelector('.panel-drag-handle');
+        handle.title = `Переместить доску игрока ${name}`;
+        handle.setAttribute('aria-label', handle.title);
+        return {
+            panel, frame: panel.querySelector('.board-frame'), timer: panel.querySelector('time'),
+            progress: panel.querySelector('.opponent-progress'), badges: panel.querySelector('.opponent-effects'),
+            rendered: []
+        };
+    }
     const updateTimers = () => {
         const now = Date.now() + config.runtime.clockOffset;
         $('own-timer').textContent = formatElapsed(store.getBoard(config.username), now);
-        $('opponent-timer').textContent = formatElapsed(opponent, now);
-        for (const [name, button] of participantButtons) {
+        for (const [name, view] of opponents) {
             const board = store.getBoard(name);
-            button.querySelector('time').textContent = formatElapsed(board, now);
+            view.timer.textContent = formatElapsed(board, now);
             const badges = effectBadges(board, effects.activeFor(name, board.generationId), store.catalog.bonuses ?? [], now);
-            const host = button.querySelector('.opponent-effects'), signature = JSON.stringify(badges);
+            const host = view.badges, signature = JSON.stringify(badges);
             if (host.dataset.badges !== signature) {
                 host.replaceChildren(...badges.map((b) => {
                     const span = document.createElement('span');
@@ -127,59 +135,39 @@ export function mountGame(root, { store, config, network }) {
                 }));
                 host.dataset.badges = signature;
             }
-            host.hidden = !badges.length;
         }
     };
     function render() {
         const own = store.getBoard(config.username) ?? emptyBoard(config.username);
         const others = store.getBoards().filter((b) => b.name !== config.username);
-        const names = new Set([own, ...others].map((b) => b.name));
-        for (const name of effectNames) if (!names.has(name)) {
+        const names = new Set(others.map((b) => b.name));
+        for (const [name, view] of opponents) if (!names.has(name)) {
             effects.reconcile({ name, generationId: null, activeEffects: [] });
-            effectNames.delete(name);
+            layout.removeOpponent(view.panel);
+            opponents.delete(name);
         }
-        for (const board of [own, ...others]) {
-            effects.reconcile(board);
-            effectNames.add(board.name);
-        }
-        opponent = others.find((b) => b.name === config.preferences.selectedOpponent) ?? others[0] ?? null;
+        effects.reconcile(own);
         config.runtime.bonusCatalog = store.catalog.bonuses ?? [];
         const highlightValue = config.preferences.digitFirstMode ? config.runtime.forcedValue : null;
         const now = Date.now() + config.runtime.clockOffset;
         renderBoard($('own-board'), own, { config, selectedCell: config.runtime.selectedCell, highlightValue, effects: effects.activeFor(own.name, own.generationId), now });
-        if (opponent) renderBoard($('opponent-board'), opponent, { config, effects: effects.activeFor(opponent.name, opponent.generationId), now });
-        $('opponent-panel').hidden = !opponent;
-        $('play-layout').classList.toggle('is-solo', !opponent);
-        $('opponent-name').textContent = opponent?.name ?? 'Игроки комнаты';
-        const activeNames = new Set(others.map((board) => board.name));
-        for (const [name, button] of participantButtons) if (!activeNames.has(name)) {
-            button.remove();
-            participantButtons.delete(name);
-        }
         for (const board of others) {
-            let button = participantButtons.get(board.name);
-            if (!button) {
-                button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'opponent-choice';
-                button.dataset.opponent = board.name;
-                const name = document.createElement('span');
-                name.className = 'opponent-choice-name';
-                name.textContent = board.name;
-                const count = document.createElement('span');
-                count.className = 'opponent-choice-progress';
-                const time = document.createElement('time');
-                const badges = document.createElement('span');
-                badges.className = 'opponent-effects';
-                button.append(name, count, time, badges);
-                participantButtons.set(board.name, button);
-                $('opponent-list').append(button);
+            effects.reconcile(board);
+            const active = effects.activeFor(board.name, board.generationId);
+            const view = opponents.get(board.name) ?? createOpponent(board.name);
+            // Local input changes frequently and should not repaint every opponent's cells.
+            const inputs = [board, config.runtime.symbolSheet, config.preferences.showErrors, store.catalog.bonuses, ...active];
+            if (inputs.length !== view.rendered.length || inputs.some((item, i) => item !== view.rendered[i])) {
+                renderBoard(view.frame, board, { config, effects: active, now });
+                view.progress.textContent = progress(board);
+                view.rendered = inputs;
             }
-            button.setAttribute('aria-pressed', String(board.name === opponent?.name));
-            button.querySelector('.opponent-choice-progress').textContent = progress(board);
+            if (!opponents.has(board.name)) {
+                opponents.set(board.name, view);
+                layout.addOpponent(view.panel);
+            }
         }
         $('own-progress').textContent = progress(own);
-        $('opponent-progress').textContent = progress(opponent);
         renderNumberPad($('number-pad'), { config, input });
         const erase = $('erase-value'), canErase = input.canEnter();
         erase.classList.toggle('is-unavailable', !canErase);
@@ -197,7 +185,6 @@ export function mountGame(root, { store, config, network }) {
         $('game-message').textContent = message;
         $('game-message').hidden = !message;
         updateTimers();
-        layout.refreshParticipants(Boolean(opponent));
     }
     const unsubscribeStore = store.subscribe(render), unsubscribeConfig = config.subscribe(render);
     const disposeSettings = mountSettings(root, { config, store });
@@ -213,6 +200,7 @@ export function mountGame(root, { store, config, network }) {
         disposeTwitch();
         effects.dispose();
         layout.dispose();
+        for (const { panel } of opponents.values()) panel.remove();
         clearInterval(timer);
         disposeBindings();
     } };

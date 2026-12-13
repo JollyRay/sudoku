@@ -42,8 +42,7 @@ h1, h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.8px; }
 .connection-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #9b6a10; }
 .connection-status[data-status='connected']::before { background: #28745d; }
 .connection-status[data-status='closed']::before, .connection-status[data-status='offline']::before { background: var(--red); }
-.play-layout { display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); gap: 72px; }
-.play-layout.is-solo { grid-template-columns: minmax(0, 1fr); max-width: 550px; margin-inline: auto; }
+.play-layout { display: flex; flex-direction: column; gap: 24px; max-width: 550px; margin-inline: auto; }
 .own-panel, .opponent-panel { min-width: 0; }
 .board-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 20px; }
 .board-heading > div:first-child { min-width: 0; }
@@ -74,7 +73,7 @@ h1, h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.8px; }
     100% { filter: hue-rotate(calc(var(--dance-direction) * 360deg)); transform: scale(1) rotate(0deg); }
 }
 .is-bonus-consumed .bonus-mark { opacity: .45; text-decoration: line-through; }
-.opponent-effects { grid-column: 1 / -1; display: flex; gap: 5px; flex-wrap: wrap; }
+.opponent-effects { display: flex; gap: 5px; flex-wrap: wrap; min-height: 22px; margin-top: 10px; }
 .effect-badge { border-radius: 5px; background: var(--blue-pale); color: var(--blue); padding: 3px 6px; font-size: 12px; }
 .box-content { display: grid; width: 100%; height: 100%; gap: 1px; background: var(--line); }
 .box-row { display: contents; }
@@ -133,11 +132,6 @@ h1, h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.8px; }
 .generate-button { margin-left: auto; background: var(--ink); border-color: var(--ink); color: white; font-size: 14px; }
 .generate-button:hover:not(:disabled) { background: var(--blue); }
 .opponent-panel .cell { font-size: clamp(22px, 2.3vw, 29px); }
-.opponent-list { display: grid; gap: 7px; margin-top: 16px; }
-.opponent-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: center; text-align: left; background: transparent; }
-.opponent-choice[aria-pressed='true'] { background: var(--blue-pale); border-color: var(--blue); box-shadow: inset 3px 0 var(--blue); }
-.opponent-choice-name { overflow-wrap: anywhere; font-weight: 600; }
-.opponent-choice-progress, .opponent-choice time { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .notice { padding: 14px; background: #fff3d7; border-radius: 8px; font-size: 14px; line-height: 1.5; margin-bottom: 24px; overflow-wrap: anywhere; }
 .app-footer { display: flex; justify-content: space-between; margin-top: 40px; border-top: 1px solid var(--line); padding-top: 18px; font-size: 12px; color: var(--muted); }
 .is-completed { border-color: #28745d; }
@@ -188,7 +182,6 @@ h1, h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.8px; }
 .errorlist { list-style: none; padding: 0; margin: 10px 0; color: var(--red); font-size: 13px; line-height: 1.5; }
 @media (max-width: 899px) {
     .app-shell { padding: 20px; }
-    .play-layout { grid-template-columns: minmax(0, 1fr); gap: 48px; max-width: 540px; margin: auto; }
     .app-header { flex-wrap: wrap; gap: 12px; }
     .room-label { margin-left: 0; font-size: 13px; }
     .connection-status { margin-left: auto; }
@@ -235,13 +228,16 @@ h1, h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.8px; }
     .number-pad[data-size='16'] { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
 /* Layout owns only panel geometry. Board cells remain in their original DOM. */
+/* Appending a board must not pull a reader at the bottom along with the footer. */
+html:has(.play-layout) { scrollbar-gutter: stable; overflow-anchor: none; }
 @media (min-width: 900px) and (pointer: fine) {
-    .app-shell { max-width: 1680px; }
+    .app-shell { max-width: none; padding-inline: 0; }
+    .app-header, .app-footer, #game-message { width: calc(100% - 64px); max-width: 1616px; margin-inline: auto; }
 }
-.play-layout, .play-layout.is-solo { display: flex; flex-direction: column; gap: 24px; max-width: 550px; margin-inline: auto; }
 .panel-drag-handle { display: none; }
 .controls-panel h2 { font-size: 18px; margin: 0 0 12px; }
-.play-layout.layout-desktop { display: block; max-width: none; margin: 0 -12px; }
+/* Two screens of columns. Offset GridStack's 12px inset so x=0 is flush left. */
+.play-layout.layout-desktop { display: block; max-width: none; width: calc(200% + 48px); margin: 0 0 0 -12px; }
 .layout-desktop > .grid-stack-item > .grid-stack-item-content { padding: 16px; overflow: visible; background: #f8fbff; border: 1px solid var(--line); border-radius: 12px; }
 .layout-desktop .panel-body { padding-top: 28px; }
 .layout-desktop .panel-drag-handle { display: block; position: absolute; right: 10px; top: 6px; min-height: 28px; padding: 0 9px; font-size: 23px; cursor: grab; touch-action: none; background: transparent; border-color: transparent; }

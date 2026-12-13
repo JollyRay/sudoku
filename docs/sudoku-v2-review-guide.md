@@ -58,12 +58,9 @@
 | `sudoku_v2/management/commands/` | Запуск общего Twitch worker и seed изолированного preview | `run_twitch_bot.py`, `seed_sudoku_v2_preview.py` |
 | `sudoku_v2/fixtures/` | Шесть фиксированных preview-задач 9/16 | Тестовые данные для браузерной проверки, не алгоритм генерации |
 | `config/` | Пример systemd для Twitch worker | `sudoku-v2-twitch.service.example`; сервис автоматически не устанавливается |
-| `tests/sudoku_v2/` | Перенесены Python-тесты приложения и интеграции | Имена модулей сохранены, старый `tests.py` теперь `test_routes.py` |
-| `tests/game/` | Перенесены тесты генератора и `fillSudoku` | `test_generation.py` |
-| `tests/js/sudoku_v2/` | Перенесены 9 JS-модулей тестов | Исправлены только относительные пути к приложению/спрайтам |
-| `tests/` | Общие изолированные settings и инструкция запуска | `settings.py`, [README](../tests/README.md) |
+| `sudoku/preview_settings.py` | Изолированный запуск для предпросмотра | [Инструкция запуска](sudoku-v2-functional-analysis.md#локальный-предпросмотр-и-ограничения) |
 | `docs/` | Функциональный анализ, запуск Twitch, этот обзор | Пользовательское поведение и эксплуатация |
-| `docs/superpowers/{specs,plans,reviews}/` | Согласованные требования, план 11 этапов и доказательства проверок | История решений; не обязательно читать целиком для каждого изменения |
+| `docs/superpowers/{specs,reviews}/` | Согласованные требования и результаты проверок | История решений |
 | Корень | `.gitignore` исключает `.tmp/` и `.playwright-mcp/` | `requirements.txt` не менялся |
 
 Без тестов новый Twitch-код —559 строк. Клиентский JS в затронутых файлах —1073 строки,

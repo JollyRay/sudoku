@@ -5,7 +5,7 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SudokuV2 · Игровая комната</title>
     <link rel="stylesheet" href="{% static 'sudoku_v2/vendor/gridstack/14.0.0/gridstack.min.css' %}">
-    <link rel="stylesheet" href="{% static 'sudoku_v2/css/sudoku.css' %}?v=18">
+    <link rel="stylesheet" href="{% static 'sudoku_v2/css/sudoku.css' %}?v=20">
 </head>
 <body>
 <div class="app-shell" id="game-app">
@@ -18,7 +18,7 @@
     </header>
     <main>
         <div id="game-message" class="notice" role="status" hidden></div>
-        <div class="play-layout is-solo" id="play-layout">
+        <div class="play-layout" id="play-layout">
             <section class="own-panel" id="own-panel" aria-labelledby="own-heading"><div class="grid-stack-item-content"><div class="panel-body">
                 <button class="panel-drag-handle" type="button" aria-label="Переместить свою доску" title="Переместить свою доску">⠿</button>
                 <div class="board-heading"><div><p class="player-name" id="own-name"></p><h1 id="own-heading">Моя доска</h1></div><div class="board-stats"><time id="own-timer" class="timer">00:00</time><span id="own-progress">0 / 81</span></div></div>
@@ -31,13 +31,18 @@
                 <div class="mode-panel"><button id="notes-mode" type="button" class="mode-button" aria-pressed="false"><span aria-hidden="true">✎</span> Заметки</button><button id="show-errors" type="button" class="mode-button" aria-pressed="false"><span aria-hidden="true">◉</span> Видеть ошибки</button><button id="digit-first" type="button" class="mode-button" aria-pressed="false"><span aria-hidden="true">↦</span> Сначала цифра</button></div>
                 <div class="generation-panel"><div class="field"><label for="difficulty">Сложность</label><select id="difficulty"></select></div><div class="field board-size"><label for="board-size">Размер</label><select id="board-size"></select></div><button id="generate-board" type="button" class="generate-button">Новая доска <span aria-hidden="true">↻</span></button></div>
             </div></div></section>
-            <aside class="opponent-panel" id="opponent-panel" aria-labelledby="opponent-heading" hidden><div class="grid-stack-item-content"><div class="panel-body">
-                <button class="panel-drag-handle" type="button" aria-label="Переместить соперников" title="Переместить соперников">⠿</button>
-                <div class="board-heading"><div><p class="player-name" id="opponent-name">Игроки комнаты</p><h2 id="opponent-heading">Соперник</h2></div><div class="board-stats"><time id="opponent-timer" class="timer">00:00</time><span id="opponent-progress">0 / 81</span></div></div>
-                <div class="board-frame" id="opponent-board"></div>
-                <div id="opponent-list" class="opponent-list" role="group" aria-label="Выбрать соперника"></div>
-            </div></div></aside>
         </div>
+        <template id="opponent-template">
+            <aside class="opponent-panel"><div class="grid-stack-item-content"><div class="panel-body">
+                <button class="panel-drag-handle" type="button">⠿</button>
+                <div class="board-heading">
+                    <div><p class="player-name"></p><h2>Соперник</h2></div>
+                    <div class="board-stats"><time class="timer">00:00</time><span class="opponent-progress"></span></div>
+                </div>
+                <div class="board-frame"></div>
+                <div class="opponent-effects"></div>
+            </div></div></aside>
+        </template>
     </main>
     <footer class="app-footer"><span>SudokuV2</span><span>Игра в вашей комнате</span></footer>
     <dialog id="settings-dialog" class="settings-drawer" aria-labelledby="settings-heading">
@@ -74,6 +79,6 @@
 </div>
 {{ bootstrap|json_script:"sudoku-bootstrap" }}
 <script src="{% static 'sudoku_v2/vendor/gridstack/14.0.0/gridstack-all.js' %}"></script>
-<script type="module" src="{% static 'sudoku_v2/js/sudoku.js' %}?v=19"></script>
+<script type="module" src="{% static 'sudoku_v2/js/sudoku.js' %}?v=20"></script>
 </body>
 </html>
