@@ -5,7 +5,7 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SudokuV2 · Игровая комната</title>
     <link rel="stylesheet" href="{% static 'sudoku_v2/vendor/gridstack/14.0.0/gridstack.min.css' %}">
-    <link rel="stylesheet" href="{% static 'sudoku_v2/css/sudoku.css' %}?v=17">
+    <link rel="stylesheet" href="{% static 'sudoku_v2/css/sudoku.css' %}?v=18">
 </head>
 <body>
 <div class="app-shell" id="game-app">
@@ -43,6 +43,14 @@
     <dialog id="settings-dialog" class="settings-drawer" aria-labelledby="settings-heading">
         <div class="drawer-heading"><div><p class="player-name">Ваш игровой стол</p><h2 id="settings-heading">Настройки</h2></div><button id="close-menu" type="button" class="icon-button" aria-label="Закрыть меню">×</button></div>
         <p id="settings-message" class="notice" role="status" hidden></p>
+        <section class="settings-section" aria-labelledby="notes-key-heading">
+            <h3 id="notes-key-heading">Клавиша для заметок</h3>
+            <div class="shortcut-setting">
+                <kbd id="notes-key" aria-live="polite"></kbd>
+                <button id="change-notes-key" type="button" aria-describedby="notes-key-heading notes-key notes-key-hint">Изменить</button>
+            </div>
+            <p id="notes-key-hint" class="settings-hint" role="status"></p>
+        </section>
         <section class="settings-section" aria-labelledby="symbols-heading"><h3 id="symbols-heading">Как выглядят символы</h3>
             <label for="symbol-preset">Готовый набор</label><select id="symbol-preset"></select>
             <div id="symbol-preview" class="symbol-preview" aria-label="Образцы символов"></div>
@@ -66,6 +74,6 @@
 </div>
 {{ bootstrap|json_script:"sudoku-bootstrap" }}
 <script src="{% static 'sudoku_v2/vendor/gridstack/14.0.0/gridstack-all.js' %}"></script>
-<script type="module" src="{% static 'sudoku_v2/js/sudoku.js' %}?v=17"></script>
+<script type="module" src="{% static 'sudoku_v2/js/sudoku.js' %}?v=19"></script>
 </body>
 </html>

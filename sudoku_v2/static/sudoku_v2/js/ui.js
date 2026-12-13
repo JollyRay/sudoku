@@ -1,5 +1,5 @@
 import { renderBoard } from './board.js?v=17';
-import { createInputController } from './input.js?v=12';
+import { createInputController } from './input.js?v=19';
 import { loadSymbolSheet, renderSymbol, disposeSymbolSheet } from './symbols.js?v=12';
 import { createEffectsController, effectBadges } from './effects.js?v=17';
 import { mountLayout } from './layout.js?v=13';
@@ -77,15 +77,14 @@ export function mountGame(root, { store, config, network }) {
         if (cell && Number(cell.dataset.cellIndex) !== config.runtime.selectedCell) input.selectCell(Number(cell.dataset.cellIndex));
     });
     bind(document, 'keydown', (e) => {
-        input.handleKeydown(e);
-        if (e.defaultPrevented && e.key.startsWith('Arrow')) $('own-board').querySelector(`[data-cell-index="${config.runtime.selectedCell}"]`)?.focus();
+        if (input.handleKeydown(e) === 'navigate') $('own-board').querySelector(`[data-cell-index="${config.runtime.selectedCell}"]`)?.focus();
     });
     bind($('number-pad'), 'click', (e) => {
         const key = e.target.closest('[data-value]');
         if (key) input.chooseValue(Number(key.dataset.value));
     });
     bind($('erase-value'), 'click', () => input.enterValue(''));
-    bind($('notes-mode'), 'click', () => config.setPreference('notesMode', !config.preferences.notesMode));
+    bind($('notes-mode'), 'click', input.toggleNotes);
     bind($('show-errors'), 'click', () => config.setPreference('showErrors', !config.preferences.showErrors));
     bind($('digit-first'), 'click', () => config.setPreference('digitFirstMode', !config.preferences.digitFirstMode));
     bind($('difficulty'), 'change', (e) => config.setPreference('difficulty', e.target.value));
@@ -218,6 +217,12 @@ export function mountGame(root, { store, config, network }) {
         disposeBindings();
     } };
 }
+function shortcutLabel(key) {
+    if (key === 'Control') return 'Ctrl';
+    if (key === ' ') return 'Пробел';
+    return key.length === 1 ? key.toUpperCase() : key;
+}
+
 /**
  * @param {HTMLElement} root
  * @param {Pick<GameUIOptions, 'config' | 'store'>} options
@@ -227,6 +232,27 @@ function mountSettings(root, { config, store }) {
     const $ = (id) => root.querySelector(`#${id}`), dialog = $('settings-dialog');
     const { bind, dispose: disposeBindings } = createEventBindings();
     let disposed = false, selectionVersion = 0, loadVersion = 0, sheet = null, lastSource, loadingSource;
+    const changeKey = $('change-notes-key'), keyLabel = $('notes-key');
+    let listening = false;
+    function listenForKey(active) {
+        listening = active;
+        changeKey.textContent = active ? 'Отмена' : 'Изменить';
+        $('notes-key-hint').textContent = active ? 'Нажмите нужную клавишу.' : 'Одно нажатие переключает ввод чисел и заметок.';
+    }
+    bind(changeKey, 'click', () => {
+        changeKey.focus();
+        listenForKey(!listening);
+    });
+    bind(changeKey, 'blur', () => listenForKey(false));
+    bind(changeKey, 'keydown', (event) => {
+        // A held Enter must not activate the button again after assignment.
+        if (!listening && !event.repeat) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        config.setNotesKey(event);
+        listenForKey(false);
+    });
+    listenForKey(false);
     bind($('open-menu'), 'click', () => {
         dialog.showModal();
         config.runtime.menuOpen = true;
@@ -318,6 +344,8 @@ function mountSettings(root, { config, store }) {
         }
     });
     function update() {
+        const label = shortcutLabel(config.runtime.notesKey.key);
+        if (keyLabel.textContent !== label) keyLabel.textContent = label;
         if ($('symbol-preview').dataset.size !== String(store.getBoard(config.username)?.size ?? 9)) preview();
         const message = config.runtime.message || config.runtime.imageMessage || config.local.persistenceError;
         $('settings-message').textContent = message;

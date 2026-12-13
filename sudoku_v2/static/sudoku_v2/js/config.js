@@ -25,6 +25,7 @@ export class SudokuConfig {
             status: 'connecting',
             selectedCell: null,
             forcedValue: null,
+            notesKey: { key: 'Control', code: '' },
             menuOpen: false,
             pending: false,
             clockOffset: 0,
@@ -44,6 +45,12 @@ export class SudokuConfig {
     }
     emit(reason = 'runtime') {
         for (const listener of this.listeners) listener(reason);
+    }
+    setNotesKey({ key, code }) {
+        // Use the physical key across layouts, but accept either side of a modifier.
+        const modifier = ['Control', 'Shift', 'Alt', 'Meta'].includes(key);
+        this.runtime.notesKey = { key, code: modifier ? '' : code };
+        this.emit();
     }
     setPreference(key, value) {
         if (!(key in DEFAULT_PREFERENCES)) throw new TypeError('Unknown preference');

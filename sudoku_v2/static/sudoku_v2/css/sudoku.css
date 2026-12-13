@@ -152,6 +152,9 @@ h1, h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.8px; }
 .settings-section h3 { font-size: 18px; margin: 0 0 18px; }
 .settings-section label { display: block; font-size: 14px; margin-bottom: 9px; }
 .settings-section select { width: 100%; }
+.shortcut-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shortcut-setting kbd { padding: 6px 12px; background: var(--paper); border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px; font-family: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.shortcut-setting + .settings-hint { margin-bottom: 0; }
 .symbol-preview { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; margin: 18px 0; }
 .symbol-preview > span { display: flex; justify-content: center; align-items: center; aspect-ratio: 1; font-size: 22px; }
 .file-label { padding: 13px 12px; border: 1px dashed #91a8c7; border-radius: 8px; cursor: pointer; }
