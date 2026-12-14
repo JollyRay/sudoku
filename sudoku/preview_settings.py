@@ -52,7 +52,7 @@ CHANNEL_LAYERS = {
         'CONFIG': {
             'hosts': [{
                 'address': SUDOKU_V2_REDIS_URL,
-                'socket_timeout': CHANNEL_REDIS_SOCKET_TIMEOUT,  # noqa: F405
+                **CHANNEL_REDIS_OPTIONS,  # noqa: F405
             }],
             'prefix': SUDOKU_V2_PREFIX + '-channels',
         },

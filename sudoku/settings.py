@@ -12,7 +12,10 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
+
+from .channel_redis import ChannelRedisConnection
 
 load_dotenv()
 
@@ -152,6 +155,10 @@ ASGI_APPLICATION = "sudoku.asgi.application"
 REDIS_HOST = os.environ.get('REDIS_HOST', '127.0.0.1')
 # Channels blocks on BZPOPMIN for up to 5 seconds between WebSocket messages.
 CHANNEL_REDIS_SOCKET_TIMEOUT = 15
+CHANNEL_REDIS_OPTIONS = {
+    "connection_class": ChannelRedisConnection,
+    "socket_timeout": CHANNEL_REDIS_SOCKET_TIMEOUT,
+}
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
@@ -159,7 +166,7 @@ CHANNEL_LAYERS = {
             "hosts": [{
                 "host": REDIS_HOST,
                 "port": 6379,
-                "socket_timeout": CHANNEL_REDIS_SOCKET_TIMEOUT,
+                **CHANNEL_REDIS_OPTIONS,
             }],
         },
     },
