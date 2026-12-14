@@ -22,6 +22,7 @@ export class SudokuConfig {
         this.dirtyPreferences = new Map();
         this.runtime = {
             ready: false,
+            hostName: null,
             status: 'connecting',
             selectedCell: null,
             forcedValue: null,
@@ -34,6 +35,12 @@ export class SudokuConfig {
             twitch: { bindings: [], workerStatus: 'disabled', serverNow: 0 }
         };
         this.local = new LocalContext(room, username, { storage, onChange: () => this.emit('local') });
+    }
+    get isHost() {
+        return this.runtime.hostName === this.username;
+    }
+    get generationBusy() {
+        return !this.runtime.ready || this.runtime.pending;
     }
     setAllowedValues(values) {
         if (!Array.isArray(values) || values.some((v) => v !== '' && (!Number.isInteger(v) || v < 0 || v > 16))) throw new TypeError('Invalid values');
@@ -73,10 +80,15 @@ export class SudokuConfig {
         this.applyServerContext(context);
     }
     toSendableContext() {
+        const preferences = { ...this.preferences };
+        if (this.runtime.hostName) {
+            delete preferences.size;
+            delete preferences.difficulty;
+        }
         return {
             username: this.username,
             allowedValues: [...this.allowedValues],
-            preferences: { ...this.preferences }
+            preferences
         };
     }
 }

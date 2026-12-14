@@ -150,11 +150,17 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 ASGI_APPLICATION = "sudoku.asgi.application"
 REDIS_HOST = os.environ.get('REDIS_HOST', '127.0.0.1')
+# Channels blocks on BZPOPMIN for up to 5 seconds between WebSocket messages.
+CHANNEL_REDIS_SOCKET_TIMEOUT = 15
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
-            "hosts": [(REDIS_HOST, 6379)],
+            "hosts": [{
+                "host": REDIS_HOST,
+                "port": 6379,
+                "socket_timeout": CHANNEL_REDIS_SOCKET_TIMEOUT,
+            }],
         },
     },
 }

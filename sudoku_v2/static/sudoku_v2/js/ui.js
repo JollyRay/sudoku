@@ -4,7 +4,17 @@ import { loadSymbolSheet, renderSymbol, disposeSymbolSheet } from './symbols.js?
 import { createEffectsController, effectBadges } from './effects.js?v=17';
 import { mountLayout } from './layout.js?v=20';
 import { mountTwitchSettings } from './twitch.js?v=15';
+import { mountHostMenu } from './host-menu.js?v=24';
 import { createEventBindings } from './events.js?v=12';
+
+function fillSelect(select, options, value) {
+    const signature = JSON.stringify(options);
+    if (select.dataset.options !== signature) {
+        select.replaceChildren(...options.map(([v, label]) => new Option(label, v)));
+        select.dataset.options = signature;
+    }
+    select.value = value ?? '';
+}
 
 /**
  * @typedef {object} GameUIOptions
@@ -90,14 +100,14 @@ export function mountGame(root, { store, config, network }) {
     bind($('difficulty'), 'change', (e) => config.setPreference('difficulty', e.target.value));
     bind($('board-size'), 'change', (e) => config.setPreference('size', Number(e.target.value)));
     bind($('generate-board'), 'click', () => network.requestBoardGeneration(config.preferences.difficulty, config.preferences.size));
-    const fillSelect = (el, options, value) => {
-        const signature = JSON.stringify(options);
-        if (el.dataset.options !== signature) {
-            el.replaceChildren(...options.map(([v, label]) => new Option(label, v)));
-            el.dataset.options = signature;
-        }
-        el.value = value ?? '';
-    };
+    function fillBoardOptions(size, difficulty, choice) {
+        const sizes = store.catalog.sizes.map((n) => [String(n), `${n} × ${n}`]);
+        const levels = store.catalog.difficulties.map((d) => [d.value, d.label]);
+        if (config.isHost) levels.unshift(['', 'Не задано']);
+        fillSelect(size, sizes, choice.size);
+        fillSelect(difficulty, levels, choice.difficulty);
+    }
+    const renderHostMenu = mountHostMenu(root, { store, config, network, bind, fillBoardOptions });
     const effects = createEffectsController({ now: () => Date.now() + config.runtime.clockOffset, onChange: () => render() });
     const layout = mountLayout(root);
     const opponents = new Map();
@@ -176,9 +186,13 @@ export function mountGame(root, { store, config, network }) {
             $(id).setAttribute('aria-pressed', String(config.preferences[prop]));
             $(id).disabled = !own.generationId || config.runtime.status === 'closed' || id !== 'show-errors' && Boolean(own.completed);
         }
-        fillSelect($('difficulty'), (store.catalog.difficulties ?? []).map((d) => [d.value, d.label]), config.preferences.difficulty);
-        fillSelect($('board-size'), (store.catalog.sizes ?? []).map((n) => [String(n), `${n} × ${n}`]), String(config.preferences.size));
-        $('generate-board').disabled = !config.runtime.ready || config.runtime.pending || !store.catalog.difficulties?.length;
+        renderHostMenu(own, others);
+        $('generation-panel').hidden = !config.runtime.ready || Boolean(config.runtime.hostName);
+        $('host-waiting').hidden = !config.runtime.hostName || config.isHost || Boolean(own.generationId);
+        if (!config.runtime.hostName) {
+            fillBoardOptions($('board-size'), $('difficulty'), config.preferences);
+            $('generate-board').disabled = config.generationBusy || !store.catalog.difficulties.length;
+        }
         $('connection-status').dataset.status = config.runtime.status;
         $('connection-status').textContent = { connecting: 'Подключение…', connected: config.runtime.ready ? 'В комнате' : 'Загружаем поле…', offline: 'Нет связи', closed: 'Соединение закрыто' }[config.runtime.status];
         const message = config.runtime.message || config.runtime.imageMessage || config.local.persistenceError || (config.runtime.ready && !store.catalog.difficulties?.length ? 'Пока нет доступных сложностей. Добавьте задачи на сервере.' : '');
@@ -340,12 +354,8 @@ function mountSettings(root, { config, store }) {
         $('settings-message').hidden = !message;
         const presets = store.catalog.symbolPresets ?? [];
         const options = [...presets.map((p) => [p.id, p.label]), ...config.local.sprite ? [['custom', 'Мой файл']] : []];
-        const signature = JSON.stringify(options);
-        if ($('symbol-preset').dataset.options !== signature) {
-            $('symbol-preset').replaceChildren(...options.map(([v, label]) => new Option(label, v)));
-            $('symbol-preset').dataset.options = signature;
-        }
-        $('symbol-preset').value = config.local.symbolSource === 'custom' && config.local.sprite ? 'custom' : config.preferences.symbolPresetId;
+        const custom = config.local.symbolSource === 'custom' && config.local.sprite;
+        fillSelect($('symbol-preset'), options, custom ? 'custom' : config.preferences.symbolPresetId);
         $('symbol-file-name').textContent = config.local.sprite?.name ?? (config.local.sprite ? 'Ваше изображение сохранено в браузере' : '');
         void refreshSymbols();
     }

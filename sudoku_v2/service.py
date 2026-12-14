@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from copy import deepcopy
 from random import choice, sample
 from time import time
@@ -5,17 +6,21 @@ from typing import Any, cast
 from uuid import uuid4
 
 from django.templatetags.static import static
+
 from game.models import Difficulty, SudokuBoard, SudokuCell
 
-from .constants import (
-    BOARD_SIDE, BONUS_DEFINITIONS, allowed_values,
-    SUPPORTED_SIZES, SYMBOL_PRESET_DEFINITIONS,
-)
-from .storage import BoardValue, PublicBoard, StoredBoard, SudokuV2Storage, empty_board
 from .bonus_rules import BonusRequest
 from .bonus_service import BonusService
-from .user_context import normalize_context, valid_board_value, valid_cell_index
+from .constants import (
+    BOARD_SIDE,
+    BONUS_DEFINITIONS,
+    SUPPORTED_SIZES,
+    SYMBOL_PRESET_DEFINITIONS,
+    allowed_values,
+)
+from .storage import BoardValue, PublicBoard, StoredBoard, SudokuV2Storage, empty_board
 from .twitch.registry import TwitchRegistry
+from .user_context import normalize_context, valid_board_value, valid_cell_index
 
 
 class SudokuV2Error(Exception):
@@ -81,48 +86,50 @@ class SudokuV2Service:
         context = await self.storage.get_context(self.lobby, self.username)
         boards = await self.get_participant_boards()
         own_board = next(b for b in boards if b['name'] == self.username)
-        context = await self._restore_context(context, own_board['size'], catalog=catalog)
-        return {"board": own_board,
+        context = self._restore_context(context, own_board, catalog)
+        return {"board": own_board, "hostName": await self.storage.get_room_host(self.lobby),
                 "boards": boards, "config": context, "catalog": catalog, "serverNow": self.now_ms()}
 
-    async def _restore_context(self, context, size, *, catalog=None, reset_values=False):
+    @staticmethod
+    def _restore_context(
+        context: dict[str, Any] | None, board: PublicBoard, catalog: dict[str, Any], *, reset_values: bool = False,
+    ) -> dict[str, Any]:
         # Legacy contexts could contain arbitrary fields. Never echo private data.
         fields = {'username', 'preferences'}
         if not reset_values:
             fields.add('allowedValues')
         safe_context = {key: value for key, value in (context or {}).items() if key in fields}
 
-        async def normalize(candidate):
-            # Generation reads the catalog again on fallback, as it did before.
-            current_catalog = catalog if catalog is not None else await self.get_catalog()
-            return normalize_context(candidate, self.username, current_catalog, board_size=size)
-
         try:
-            return await normalize(safe_context)
+            return normalize_context(safe_context, board["name"], catalog, board_size=board["size"])
         except ValueError:
-            return await normalize({})
+            return normalize_context({}, board["name"], catalog, board_size=board["size"])
 
     async def get_participant_boards(self) -> list[PublicBoard]:
         names = await self.storage.get_active_usernames(self.lobby)
         names.add(self.username)
-        boards = []
-        for name in sorted(names):
-            stored = await self.storage.get_board_state(self.lobby, name)
-            boards.append(stored["public"] if stored else empty_board(name))
-        return boards
+        return [await self.storage.get_public_board(self.lobby, name) for name in sorted(names)]
 
     async def set_context(self, data: dict[str, Any]) -> dict[str, Any]:
         catalog = await self.get_catalog()
+        host = await self.storage.get_room_host(self.lobby)
+        settings = {key: value for key, value in data.items() if key != "generationId"}
         for _ in range(8):
-            stored = await self.storage.get_board_state(self.lobby, self.username)
-            board = stored['public'] if stored else empty_board(self.username)
+            board = await self.storage.get_public_board(self.lobby, self.username)
             if data.get('generationId') != board['generationId']:
                 raise SudokuV2Error('stale_context', 'Доска изменилась. Обновляем настройки.')
             try:
-                context = normalize_context({k: v for k, v in data.items() if k != 'generationId'}, self.username, catalog, board_size=board['size'])
+                context = normalize_context(settings, self.username, catalog, board_size=board['size'])
             except ValueError as error:
                 raise SudokuV2Error("invalid_context", "Не удалось сохранить настройки.") from error
-            expected = (board['generationId'], board['revision']) if board['generationId'] else None
+            if host:
+                # Only the assignment changes these fields in a hosted room.
+                fixed = self._puzzle_preferences(board, catalog)
+                supplied = data.get("preferences", {})
+                if any(key in supplied and supplied[key] != value for key, value in fixed.items()):
+                    raise SudokuV2Error("host_only", "Параметры доски задаются в меню хоста.")
+                context["preferences"].update(fixed)
+            expected = (board['generationId'], board['revision'])
             result = await self.storage.save_context_for_board(self.lobby, self.username, context, expected, self.connection_id)
             if result == 'replaced':
                 raise SudokuV2Error("connection_replaced")
@@ -137,7 +144,7 @@ class SudokuV2Service:
         bonus_service, event_id = BonusService(self.storage), uuid4().hex
         for _ in range(8):
             board = await self.storage.get_board_state(self.lobby, self.username)
-            if board is None or board["public"]["requiresGeneration"]:
+            if board is None or not board["public"]["generationId"] or board["public"]["requiresGeneration"]:
                 raise SudokuV2Error("board_requires_generation", "Создайте новую доску, чтобы начать игру.")
             size = board['public']['size']
             if not valid_cell_index(index, size) or not await self.valid_value(value, size):
@@ -198,36 +205,105 @@ class SudokuV2Service:
         public["revision"] += 1
         return updated
 
-    async def generate_board(self, data: dict[str, Any]) -> dict[str, Any]:
-        difficulty, size = data.get("difficulty", "medium"), data.get("size", BOARD_SIDE)
-        if not isinstance(difficulty, str) or type(size) is not int or size not in SUPPORTED_SIZES:
+    @staticmethod
+    def _puzzle_preferences(board: PublicBoard, catalog: dict[str, Any]) -> dict[str, Any]:
+        difficulty = board["difficulty"]
+        if difficulty is None:
+            difficulty = normalize_context({}, board["name"], catalog)["preferences"]["difficulty"]
+        return {"size": board["size"], "difficulty": difficulty}
+
+    async def _new_board(self, name: str, difficulty: str, size: int) -> StoredBoard:
+        if not isinstance(difficulty, str) or not difficulty or type(size) is not int or size not in SUPPORTED_SIZES:
             raise SudokuV2Error("invalid_board", "Этот размер или сложность недоступны.")
         board = await self.get_random_board(difficulty, size)
         if board is None:
             raise SudokuV2Error("board_not_found", "Для этой сложности пока нет задач. Выберите другую.")
         public = board["public"]
-        mutable = [str(i) for i in range(size * size) if i not in public["fixedCells"]]
-        public.update(name=self.username, generationId=uuid4().hex, difficulty=difficulty,
-                      startedAt=self.now_ms(), finishedAt=None, completed=False)
+        mutable = [index for index, value in public["values"].items() if value == ""]
+        public.update(name=name, generationId=uuid4().hex, difficulty=difficulty, completed=not mutable)
         public["bonuses"] = {i: choice(BONUS_DEFINITIONS)[0] for i in sample(mutable, min(6, len(mutable)))}
-        if all(public["values"].get(i) == v for i, v in board["solution"].items()):
-            public["completed"] = True
-            public["finishedAt"] = public["startedAt"]
-        for _ in range(8):
-            current = await self.storage.get_board_state(self.lobby, self.username)
-            previous = current["public"] if current else empty_board(self.username)
-            public["revision"] = previous["revision"] + 1
-            expected = (previous["generationId"], previous["revision"]) if previous["generationId"] else None
-            old_context = await self.storage.get_context(self.lobby, self.username)
-            context = await self._restore_context(old_context, size, reset_values=True)
-            context['preferences'].update(size=size, difficulty=difficulty)
-            result = await self.storage.save_board_state(self.lobby, self.username, board, expected, self.connection_id,
-                                                        context=context, expected_context=old_context)
-            if result == "replaced":
-                raise SudokuV2Error("connection_replaced")
+        return board
+
+    def _start_boards(self, boards: Iterable[StoredBoard]) -> None:
+        now = self.now_ms()
+        for board in boards:
+            public = board["public"]
+            if public["generationId"]:
+                public["startedAt"] = now
+                public["finishedAt"] = now if public["completed"] else None
+
+    async def generate_board(self, data: dict[str, Any]) -> dict[str, Any]:
+        if await self.storage.get_room_host(self.lobby):
+            raise SudokuV2Error("host_only", "Доски создаёт хост в своём меню.")
+        board = await self._new_board(
+            self.username, data.get("difficulty", "medium"), data.get("size", BOARD_SIDE),
+        )
+        contexts = await self._save_generated_boards({self.username: board})
+        return {"board": board["public"], "config": contexts[self.username], "serverNow": self.now_ms()}
+
+    async def generate_boards(self, data: dict[str, Any]) -> dict[str, Any]:
+        if await self.storage.get_room_host(self.lobby) != self.username:
+            raise SudokuV2Error("host_only", "Только хост может создавать доски.")
+        assignments = data.get("assignments")
+        if not isinstance(assignments, list) or not assignments:
+            raise SudokuV2Error("invalid_board", "Выберите игроков и параметры досок.")
+
+        boards: dict[str, StoredBoard] = {}
+        players = {}
+        for item in assignments:
+            name = item.get("boardName") if isinstance(item, dict) else None
+            if not isinstance(name, str) or not 1 <= len(name) <= 32 or name in boards:
+                raise SudokuV2Error("invalid_board", "Проверьте список игроков.")
+            lease = self.connection_id if name == self.username else await self.storage.get_presence_token(self.lobby, name)
+            if not lease:
+                raise SudokuV2Error("target_left", "Игрок вышел из комнаты. Обновите выбор.")
+            players[name] = (lease, item.get("confirmReset"))
+            remove = item.get("remove", False)
+            if type(remove) is not bool:
+                raise SudokuV2Error("invalid_board", "Проверьте параметры доски.")
+            if remove:
+                boards[name] = {"public": empty_board(name), "solution": {}}
+            else:
+                boards[name] = await self._new_board(name, item.get("difficulty"), item.get("size"))
+
+        await self._save_generated_boards(boards, host_assignments=players)
+        return {"updates": [board["public"] for board in boards.values()], "serverNow": self.now_ms()}
+
+    async def _save_generated_boards(
+        self, boards: dict[str, StoredBoard], *,
+        host_assignments: dict[str, tuple[str, str | None]] | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        host = self.username if host_assignments is not None else None
+        catalog = await self.get_catalog()
+        for attempt in range(8):
+            expected, previous, contexts = {}, {}, {}
+            for name, board in boards.items():
+                old = await self.storage.get_public_board(self.lobby, name)
+                public = board["public"]
+                lease = self.connection_id
+                if host_assignments is not None:
+                    lease, confirmation = host_assignments[name]
+                    if attempt and await self.storage.get_presence_token(self.lobby, name) != lease:
+                        raise SudokuV2Error("target_left", "Состав комнаты изменился. Обновите выбор.")
+                    needs_confirmation = public["generationId"] is None or not old["completed"]
+                    if needs_confirmation and old["generationId"] and confirmation != old["generationId"]:
+                        raise SudokuV2Error("reset_required", "Подтвердите замену или удаление досок.")
+
+                expected[name] = (old["generationId"], old["revision"], lease)
+                public["revision"] = old["revision"] + 1
+                previous[name] = await self.storage.get_context(self.lobby, name)
+                contexts[name] = self._restore_context(previous[name], public, catalog, reset_values=True)
+                contexts[name]["preferences"].update(self._puzzle_preferences(public, catalog))
+
+            self._start_boards(boards.values())
+            result = await self.storage.commit_generated_boards(
+                self.lobby, host, self.connection_id, boards, expected, contexts, previous,
+            )
             if result == "saved":
-                return {"board": public, "config": context, "serverNow": self.now_ms()}
-        raise SudokuV2Error("board_busy", "Доска обновляется. Попробуйте ещё раз.")
+                return contexts
+            if await self.storage.get_presence_token(self.lobby, self.username) != self.connection_id:
+                raise SudokuV2Error("connection_replaced")
+        raise SudokuV2Error("board_busy", "Доски обновляются. Попробуйте ещё раз.")
 
     async def valid_value(self, value: Any, size: int = 9) -> bool:
         if not valid_board_value(value, size):

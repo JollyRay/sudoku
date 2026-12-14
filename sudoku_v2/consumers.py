@@ -18,6 +18,7 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
         "set_value": ("set_value", True),
         "set_context": ("context_data", False),
         "generate_board": ("board_data", True),
+        "generate_boards": ("boards_generated", True),
         "connect_twitch": ("twitch_status", False),
         "disconnect_twitch": ("twitch_status", False),
         "get_twitch_status": ("twitch_status", False),
@@ -46,6 +47,8 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
             lobby,
             username,
             self.connection_id,
+            request_host=session.get("sudoku_v2_host_mode", False),
+            host_token=session.get("sudoku_v2_host_token", ""),
         )
         if not self.presence_acquired:
             await self.accept()

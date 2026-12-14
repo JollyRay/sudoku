@@ -112,14 +112,14 @@ export function connectWebsocket({
                 const { kind, data = {} } = JSON.parse(event.data);
                 if (kind === 'twitch_status' || kind === 'error' && twitchKinds.has(data.requestKind)) {
                     receiveTwitch(kind, data);
-                } else if (kind === 'board_data' || kind === 'set_value') {
+                } else if (['board_data', 'set_value', 'boards_generated'].includes(kind)) {
                     const own = data.board?.name === config.username;
                     const acknowledgedEdit = own && kind === 'set_value' ? sentEdits.shift() : undefined;
                     if (data.config?.username === config.username) {
                         clearRequests();
                         config.runtime.ready = true;
                         attempts = 0;
-                    } else if (own && kind === 'board_data') config.runtime.pending = false;
+                    } else if (kind === 'boards_generated') config.runtime.pending = false;
                     store.applySnapshot(data, acknowledgedEdit);
                     watchRequests();
                     config.emit();
@@ -135,14 +135,11 @@ export function connectWebsocket({
                 } else if (kind === 'error') {
                     if (data.requestKind === 'set_context' || ['stale_context', 'invalid_context'].includes(data.code)) {
                         contextVersion = null;
-                        if (data.code === 'stale_context') {
-                            config.runtime.ready = false;
-                            send('get_board_data');
-                        } else if (data.code === 'board_busy') {
+                        if (data.code === 'board_busy') {
                             clearTimeout(contextRetryTimer);
                             contextRetryTimer = setTimeout(flushContext, 250);
                         }
-                    } else if (data.requestKind === 'generate_board') {
+                    } else if (['generate_board', 'generate_boards'].includes(data.requestKind)) {
                         config.runtime.pending = false;
                         watchRequests();
                     } else if (!data.requestKind || data.requestKind === 'set_value') {
@@ -151,11 +148,11 @@ export function connectWebsocket({
                         watchRequests();
                     }
                     config.runtime.message = data.message ?? 'Не удалось выполнить действие. Попробуйте ещё раз.';
-                    config.emit();
-                    if (data.code === 'stale_generation') {
+                    if (['stale_generation', 'stale_context', 'reset_required'].includes(data.code)) {
                         config.runtime.ready = false;
                         send('get_board_data');
                     }
+                    config.emit();
                 }
             } catch {
                 config.runtime.message = 'Не удалось прочитать ответ сервера. Обновите страницу.';
@@ -184,6 +181,20 @@ export function connectWebsocket({
     const unsubscribe = config.subscribe((reason) => {
         if (reason === 'preferences') flushContext();
     });
+    const requestGeneration = (kind, data) => {
+        if (config.generationBusy) return false;
+        config.runtime.pending = true;
+        config.runtime.message = '';
+        config.emit();
+        try {
+            send(kind, data);
+            watchRequests();
+            return true;
+        } catch (error) {
+            connectionFailed(error);
+            return false;
+        }
+    };
     const api = {
         connectTwitch: (channel, cooldownSeconds = 0) => requestTwitch('connect_twitch', { channel, cooldownSeconds }),
         disconnectTwitch: (channel) => requestTwitch('disconnect_twitch', { channel }),
@@ -203,18 +214,10 @@ export function connectWebsocket({
             return true;
         },
         requestBoardGeneration(difficulty, size = 9) {
-            if (!config.runtime.ready || config.runtime.pending) return false;
-            config.runtime.pending = true;
-            config.runtime.message = '';
-            config.emit();
-            try {
-                send('generate_board', { difficulty, size });
-                watchRequests();
-                return true;
-            } catch (error) {
-                connectionFailed(error);
-                return false;
-            }
+            return !config.runtime.hostName && requestGeneration('generate_board', { difficulty, size });
+        },
+        requestAssignments(assignments) {
+            return config.isHost && requestGeneration('generate_boards', { assignments });
         },
         dispose() {
             disposed = true;

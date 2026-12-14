@@ -50,8 +50,10 @@ CHANNEL_LAYERS = {
     'default': {
         'BACKEND': 'channels_redis.core.RedisChannelLayer',
         'CONFIG': {
-            # The blocking channel read itself waits up to five seconds.
-            'hosts': [{'address': SUDOKU_V2_REDIS_URL, 'socket_timeout': 15}],
+            'hosts': [{
+                'address': SUDOKU_V2_REDIS_URL,
+                'socket_timeout': CHANNEL_REDIS_SOCKET_TIMEOUT,  # noqa: F405
+            }],
             'prefix': SUDOKU_V2_PREFIX + '-channels',
         },
     },

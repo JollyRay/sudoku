@@ -131,6 +131,33 @@ h1, h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.8px; }
 .field select { max-width: 100%; }
 .generate-button { margin-left: auto; background: var(--ink); border-color: var(--ink); color: white; font-size: 14px; }
 .generate-button:hover:not(:disabled) { background: var(--blue); }
+.host-menu { width: fit-content; max-width: min(100%, 1450px); margin: 0 auto 22px; }
+.host-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.host-toolbar h2 { font-size: 21px; margin: 0; letter-spacing: -.3px; }
+.host-toolbar button { background: var(--blue); border-color: var(--blue); color: white; font-weight: 600; }
+.host-toolbar button:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); }
+.host-menu .settings-hint { margin: 5px 0 12px; }
+#host-players { display: flex; flex-wrap: wrap; gap: 12px; }
+.host-player {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 8px;
+    width: 270px;
+    min-width: 0;
+    flex: 1 1 270px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #f8fbff;
+}
+.host-name, .host-create { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.host-player .field { color: var(--muted); gap: 5px; }
+.host-player select { width: 100%; padding-inline: 8px; color: var(--ink); }
+.host-create { color: var(--blue); font-weight: 600; font-size: 14px; }
+.host-create.is-remove { color: var(--red); }
+@media (min-width: 900px) and (pointer: fine) {
+    .host-menu { max-width: min(calc(100% - 64px), 1450px); }
+}
 .opponent-panel .cell { font-size: clamp(22px, 2.3vw, 29px); }
 .notice { padding: 14px; background: #fff3d7; border-radius: 8px; font-size: 14px; line-height: 1.5; margin-bottom: 24px; overflow-wrap: anywhere; }
 .app-footer { display: flex; justify-content: space-between; margin-top: 40px; border-top: 1px solid var(--line); padding-top: 18px; font-size: 12px; color: var(--muted); }
@@ -177,6 +204,10 @@ h1, h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.8px; }
 .join-field { margin-bottom: 22px; }
 .join-field label { display: block; font-size: 14px; margin-bottom: 9px; }
 .join-field input { width: 100%; min-height: 48px; border: 1px solid #acbdd4; border-radius: 8px; padding: 10px 12px; background: #f8fafd; }
+.host-option { margin-bottom: 22px; }
+.host-option label { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.host-option input { margin: 0; width: 18px; height: 18px; accent-color: var(--blue); }
+.host-option .settings-hint { margin: 6px 0 0 27px; }
 .join-form button { width: 100%; background: var(--blue); color: white; border-color: var(--blue); }
 .join-form .settings-hint { margin-bottom: 0; }
 .errorlist { list-style: none; padding: 0; margin: 10px 0; color: var(--red); font-size: 13px; line-height: 1.5; }

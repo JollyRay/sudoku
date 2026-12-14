@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Войти в SudokuV2</title>
-    <link rel="stylesheet" href="{% static 'sudoku_v2/css/sudoku.css' %}?v=17">
+    <link rel="stylesheet" href="{% static 'sudoku_v2/css/sudoku.css' %}?v=21">
 </head>
 <body>
 <div class="join-shell">
@@ -22,6 +22,10 @@
             {{ form.non_field_errors }}
             <div class="join-field">{{ form.username.label_tag }}{{ form.username }}{{ form.username.errors }}</div>
             <div class="join-field">{{ form.room_name.label_tag }}{{ form.room_name }}{{ form.room_name.errors }}</div>
+            <div class="host-option">
+                <label>{{ form.host_mode }} {{ form.host_mode.label }}</label>
+                <p id="host-hint" class="settings-hint">В новой комнате только вы сможете создавать доски и выбирать размер и сложность для каждого игрока.</p>
+            </div>
             <button type="submit">Начать игру</button>
             <p class="settings-hint">Чтобы играть вместе, укажите одинаковое название комнаты.</p>
         </form>
