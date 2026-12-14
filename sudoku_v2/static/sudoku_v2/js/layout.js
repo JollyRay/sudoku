@@ -46,13 +46,19 @@ export function mountLayout(root, {
     const columnWidth = () => host.getBoundingClientRect().width / COLUMNS;
     const minWidth = () => Math.ceil((320 + PANEL_INSET) / columnWidth());
     const body = (panel) => panel.querySelector('.panel-body');
+    let resizingBoard = null;
+    const widthChanged = (panel) => resizingBoard?.panel === panel && resizingBoard.w !== panel.gridstackNode.w;
     function fitPanel(panel) {
         const node = panel.gridstackNode;
         if (!grid || !node) return;
         const minH = Math.ceil((body(panel).scrollHeight + PANEL_INSET) / ROW);
         const minW = minWidth();
-        if (node.minH !== minH || node.minW !== minW || node.h < minH)
-            grid.update(panel, { minH, minW, h: Math.max(node.h, minH) });
+        // GridStack clamps the drag to the minimum height at pointer-down. Once
+        // the board width changes, that old floor is no longer a requested height.
+        const autoHeight = node.h === node.minH || widthChanged(panel);
+        const h = autoHeight ? minH : Math.max(node.h, minH);
+        if (node.minH !== minH || node.minW !== minW || node.h !== h)
+            grid.update(panel, { minH, minW, h });
     }
     function fit() {
         if (!grid || disposed) return;
@@ -127,6 +133,7 @@ export function mountLayout(root, {
     }
     function deactivate() {
         stopScroll();
+        resizingBoard = null;
         if (grid) {
             grid.destroy(false);
             grid = null;
@@ -161,13 +168,24 @@ export function mountLayout(root, {
             host.ownerDocument.addEventListener('mousemove', trackPointer, true);
             trackPointer(event);
         });
+        grid.on('resizestart', (event, panel) => {
+            if (panel !== controls) resizingBoard = { panel, w: panel.gridstackNode.w };
+        });
         grid.on('dragstop resizestop', () => {
             stopScroll();
             fit();
+            resizingBoard = null;
         });
         reset.hidden = false;
     }
-    const observer = ResizeObserverClass ? new ResizeObserverClass(fit) : null;
+    const observer = ResizeObserverClass ? new ResizeObserverClass(() => {
+        fit();
+        // GridStack sizes only the placeholder until drop. Match the live panel too.
+        if (resizingBoard && widthChanged(resizingBoard.panel)) {
+            const { panel } = resizingBoard;
+            panel.style.height = `${panel.gridstackNode.h * ROW}px`;
+        }
+    }) : null;
     for (const panel of panels) observer?.observe(body(panel));
     media.addEventListener('change', activate);
     reset.addEventListener('click', applyDefaults);
@@ -181,6 +199,7 @@ export function mountLayout(root, {
         },
         removeOpponent(panel) {
             if (dragged === panel) stopScroll();
+            if (resizingBoard?.panel === panel) resizingBoard = null;
             observer?.unobserve(body(panel));
             panels.delete(panel);
             grid?.removeWidget(panel, false, false);

@@ -5,7 +5,7 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SudokuV2 · Игровая комната</title>
     <link rel="stylesheet" href="{% static 'sudoku_v2/vendor/gridstack/14.0.0/gridstack.min.css' %}">
-    <link rel="stylesheet" href="{% static 'sudoku_v2/css/sudoku.css' %}?v=22">
+    <link rel="stylesheet" href="{% static 'sudoku_v2/css/sudoku.css' %}?v=25">
 </head>
 <body>
 <div class="app-shell" id="game-app">
@@ -37,7 +37,16 @@
         <div class="play-layout" id="play-layout">
             <section class="own-panel" id="own-panel" aria-labelledby="own-heading"><div class="grid-stack-item-content"><div class="panel-body">
                 <button class="panel-drag-handle" type="button" aria-label="Переместить свою доску" title="Переместить свою доску">⠿</button>
-                <div class="board-heading"><div><p class="player-name" id="own-name"></p><h1 id="own-heading">Моя доска</h1></div><div class="board-stats"><time id="own-timer" class="timer">00:00</time><span id="own-progress">0 / 81</span></div></div>
+                <div class="board-heading">
+                    <div>
+                        <div class="player-line">
+                            <p class="player-name" id="own-name"></p>
+                            <button id="open-twitch" type="button" aria-controls="settings-dialog" hidden>＋ Twitch</button>
+                        </div>
+                        <h1 id="own-heading">Моя доска</h1>
+                    </div>
+                    <div class="board-stats"><time id="own-timer" class="timer">00:00</time><span id="own-progress">0 / 81</span></div>
+                </div>
                 <p id="host-waiting" class="settings-hint" role="status" hidden>Ожидайте, пока хост выдаст вам доску.</p>
                 <div class="board-frame" id="own-board"></div>
             </div></div></section>
@@ -53,11 +62,13 @@
             <aside class="opponent-panel"><div class="grid-stack-item-content"><div class="panel-body">
                 <button class="panel-drag-handle" type="button">⠿</button>
                 <div class="board-heading">
-                    <div><p class="player-name"></p><h2>Соперник</h2></div>
+                    <div>
+                        <div class="player-line"><p class="player-name"></p><div class="opponent-effects"></div></div>
+                        <h2>Соперник</h2>
+                    </div>
                     <div class="board-stats"><time class="timer">00:00</time><span class="opponent-progress"></span></div>
                 </div>
                 <div class="board-frame"></div>
-                <div class="opponent-effects"></div>
             </div></div></aside>
         </template>
     </main>
@@ -81,21 +92,25 @@
             <p id="symbol-file-name" class="settings-hint"></p>
             <p id="symbol-file-help" class="settings-hint">Вертикальная полоса картинок: 1, 2, 3… Недостающие символы будут белыми. Файл останется только в этом браузере.</p>
         </section>
-        <section class="settings-section" aria-labelledby="twitch-heading"><h3 id="twitch-heading">Twitch</h3>
-            <label for="twitch-channel">Канал Twitch</label><div class="channel-input"><span>twitch.tv/</span><input id="twitch-channel" type="text" maxlength="25" autocomplete="off" placeholder="название_канала"></div>
+        <section id="twitch-controls" class="settings-section" aria-labelledby="twitch-heading" hidden><h3 id="twitch-heading">Мой Twitch</h3>
+            <div id="twitch-bindings" class="twitch-bindings" role="group" aria-label="Мои каналы" hidden></div>
+            <label for="twitch-channel">Канал Twitch</label><div class="channel-input"><span>twitch.tv/</span><input id="twitch-channel" type="text" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="название_канала"></div>
             <label for="twitch-cooldown">КД команд, секунды</label><input id="twitch-cooldown" type="number" min="0" max="86400" step="1" value="0" inputmode="numeric">
             <p class="settings-hint">0 — без ограничения частоты. Изменения вступают в силу после нажатия кнопки.</p>
             <div class="twitch-actions"><button id="twitch-connect" type="button" class="primary-button">Подключить</button><button id="twitch-disconnect" type="button" disabled>Отключить</button><button id="twitch-refresh" type="button">Обновить статус</button></div>
             <p id="twitch-status" role="status">Канал не подключён</p>
             <p id="twitch-message" class="notice" role="status" hidden></p>
-            <div id="twitch-bindings" class="twitch-bindings" role="group" aria-label="Каналы этой комнаты" hidden></div>
             <p class="settings-hint">Команды: !swap, !blur, !rotate, !dance. Например: <code>!blur * 3</code>. По умолчанию — все игроки, включая вас.</p>
+        </section>
+        <section id="twitch-others" class="settings-section" aria-labelledby="twitch-others-heading" hidden>
+            <h3 id="twitch-others-heading">Каналы Twitch других игроков</h3>
+            <div id="twitch-links"></div>
         </section>
         <a class="room-link" href="{% url 'sudoku_v2:join' %}">Войти в другую комнату</a>
     </dialog>
 </div>
 {{ bootstrap|json_script:"sudoku-bootstrap" }}
 <script src="{% static 'sudoku_v2/vendor/gridstack/14.0.0/gridstack-all.js' %}"></script>
-<script type="module" src="{% static 'sudoku_v2/js/sudoku.js' %}?v=24"></script>
+<script type="module" src="{% static 'sudoku_v2/js/sudoku.js' %}?v=26"></script>
 </body>
 </html>

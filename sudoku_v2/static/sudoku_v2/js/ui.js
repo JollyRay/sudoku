@@ -1,9 +1,9 @@
-import { renderBoard } from './board.js?v=17';
+import { renderBoard } from './board.js?v=25';
 import { createInputController } from './input.js?v=19';
 import { loadSymbolSheet, renderSymbol, disposeSymbolSheet } from './symbols.js?v=12';
-import { createEffectsController, effectBadges } from './effects.js?v=17';
-import { mountLayout } from './layout.js?v=20';
-import { mountTwitchSettings } from './twitch.js?v=15';
+import { createEffectsController, renderEffectIcons } from './effects.js?v=25';
+import { mountLayout } from './layout.js?v=25';
+import { mountTwitchSettings } from './twitch.js?v=26';
 import { mountHostMenu } from './host-menu.js?v=24';
 import { createEventBindings } from './events.js?v=12';
 
@@ -122,7 +122,7 @@ export function mountGame(root, { store, config, network }) {
         handle.setAttribute('aria-label', handle.title);
         return {
             panel, frame: panel.querySelector('.board-frame'), timer: panel.querySelector('time'),
-            progress: panel.querySelector('.opponent-progress'), badges: panel.querySelector('.opponent-effects'),
+            progress: panel.querySelector('.opponent-progress'), icons: panel.querySelector('.opponent-effects'),
             rendered: []
         };
     }
@@ -130,21 +130,7 @@ export function mountGame(root, { store, config, network }) {
         const now = Date.now() + config.runtime.clockOffset;
         $('own-timer').textContent = formatElapsed(store.getBoard(config.username), now);
         for (const [name, view] of opponents) {
-            const board = store.getBoard(name);
-            view.timer.textContent = formatElapsed(board, now);
-            const badges = effectBadges(board, effects.activeFor(name, board.generationId), store.catalog.bonuses ?? [], now);
-            const host = view.badges, signature = JSON.stringify(badges);
-            if (host.dataset.badges !== signature) {
-                host.replaceChildren(...badges.map((b) => {
-                    const span = document.createElement('span');
-                    span.className = 'effect-badge';
-                    span.textContent = b.text;
-                    span.setAttribute('aria-label', b.label);
-                    span.title = b.label;
-                    return span;
-                }));
-                host.dataset.badges = signature;
-            }
+            view.timer.textContent = formatElapsed(store.getBoard(name), now);
         }
     };
     function render() {
@@ -169,6 +155,7 @@ export function mountGame(root, { store, config, network }) {
             const inputs = [board, config.runtime.symbolSheet, config.preferences.showErrors, store.catalog.bonuses, ...active];
             if (inputs.length !== view.rendered.length || inputs.some((item, i) => item !== view.rendered[i])) {
                 renderBoard(view.frame, board, { config, effects: active, now });
+                renderEffectIcons(view.icons, board, active, config.runtime.bonusCatalog);
                 view.progress.textContent = progress(board);
                 view.rendered = inputs;
             }
@@ -255,16 +242,24 @@ function mountSettings(root, { config, store }) {
         listenForKey(false);
     });
     listenForKey(false);
-    bind($('open-menu'), 'click', () => {
+    function openSettings() {
         dialog.showModal();
         config.runtime.menuOpen = true;
         config.emit();
+    }
+    bind($('open-menu'), 'click', () => {
+        openSettings();
+        dialog.scrollTop = 0;
+    });
+    bind($('open-twitch'), 'click', () => {
+        openSettings();
+        $('twitch-channel').focus({ preventScroll: true });
+        $('twitch-heading').scrollIntoView({ block: 'start' });
     });
     bind($('close-menu'), 'click', () => dialog.close());
     bind(dialog, 'close', () => {
         config.runtime.menuOpen = false;
         config.emit();
-        $('open-menu').focus();
     });
     bind(dialog, 'click', (e) => {
         if (e.target === dialog && e.clientX > dialog.getBoundingClientRect().right) dialog.close();

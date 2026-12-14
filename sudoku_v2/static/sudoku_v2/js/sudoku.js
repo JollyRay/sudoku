@@ -1,7 +1,7 @@
 import {SudokuConfig} from './config.js?v=24';
 import {createGameState} from './state.js?v=24';
 import {connectWebsocket} from './network.js?v=24';
-import {mountGame} from './ui.js?v=24';
+import {mountGame} from './ui.js?v=26';
 
 const bootstrap=JSON.parse(document.getElementById('sudoku-bootstrap').textContent);
 const config=new SudokuConfig(bootstrap);

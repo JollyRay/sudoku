@@ -57,13 +57,21 @@ class SudokuV2Service:
         worker_status=next((state for state in ('auth_error','error','connecting','connected') if state in states),'disabled')
         return {'requestId':data.get('requestId'),'bindings':bindings,'workerStatus':worker_status,'serverNow':self.now_ms()}
 
+    async def _check_twitch_access(self) -> None:
+        host = await self.storage.get_room_host(self.lobby)
+        if host is not None and host != self.username:
+            raise SudokuV2Error("host_only", "В этой комнате каналами Twitch управляет только хост.")
+
     async def connect_twitch(self, data):
-        await TwitchRegistry(self.storage).register(self.lobby,self.username,self.connection_id,
-            data.get('channel'),data.get('cooldownSeconds',0))
+        await self._check_twitch_access()
+        await TwitchRegistry(self.storage).register(
+            self.lobby, self.username, self.connection_id, data.get('channel'), data.get('cooldownSeconds', 0),
+        )
         return await self.get_twitch_status(data)
 
     async def disconnect_twitch(self, data):
-        await TwitchRegistry(self.storage).disconnect(self.lobby,self.username,self.connection_id,data.get('channel'))
+        await self._check_twitch_access()
+        await TwitchRegistry(self.storage).disconnect(self.lobby, self.username, self.connection_id, data.get('channel'))
         return await self.get_twitch_status(data)
 
     @staticmethod
