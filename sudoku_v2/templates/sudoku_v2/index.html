@@ -99,7 +99,6 @@
             <p class="settings-hint">0 — без ограничения частоты. Изменения вступают в силу после нажатия кнопки.</p>
             <div class="twitch-actions"><button id="twitch-connect" type="button" class="primary-button">Подключить</button><button id="twitch-disconnect" type="button" disabled>Отключить</button><button id="twitch-refresh" type="button">Обновить статус</button></div>
             <p id="twitch-status" role="status">Канал не подключён</p>
-            <p id="twitch-message" class="notice" role="status" hidden></p>
             <p class="settings-hint">Команды: !swap, !blur, !rotate, !dance. Например: <code>!blur * 3</code>. По умолчанию — все игроки, включая вас.</p>
         </section>
         <section id="twitch-others" class="settings-section" aria-labelledby="twitch-others-heading" hidden>
@@ -111,6 +110,6 @@
 </div>
 {{ bootstrap|json_script:"sudoku-bootstrap" }}
 <script src="{% static 'sudoku_v2/vendor/gridstack/14.0.0/gridstack-all.js' %}"></script>
-<script type="module" src="{% static 'sudoku_v2/js/sudoku.js' %}?v=26"></script>
+<script type="module" src="{% static 'sudoku_v2/js/sudoku.js' %}?v=28"></script>
 </body>
 </html>

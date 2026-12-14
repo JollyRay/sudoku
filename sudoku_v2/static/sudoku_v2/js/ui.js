@@ -3,7 +3,7 @@ import { createInputController } from './input.js?v=19';
 import { loadSymbolSheet, renderSymbol, disposeSymbolSheet } from './symbols.js?v=12';
 import { createEffectsController, renderEffectIcons } from './effects.js?v=25';
 import { mountLayout } from './layout.js?v=25';
-import { mountTwitchSettings } from './twitch.js?v=26';
+import { mountTwitchSettings } from './twitch.js?v=28';
 import { mountHostMenu } from './host-menu.js?v=24';
 import { createEventBindings } from './events.js?v=12';
 
@@ -182,9 +182,14 @@ export function mountGame(root, { store, config, network }) {
         }
         $('connection-status').dataset.status = config.runtime.status;
         $('connection-status').textContent = { connecting: 'Подключение…', connected: config.runtime.ready ? 'В комнате' : 'Загружаем поле…', offline: 'Нет связи', closed: 'Соединение закрыто' }[config.runtime.status];
-        const message = config.runtime.message || config.runtime.imageMessage || config.local.persistenceError || (config.runtime.ready && !store.catalog.difficulties?.length ? 'Пока нет доступных сложностей. Добавьте задачи на сервере.' : '');
-        $('game-message').textContent = message;
-        $('game-message').hidden = !message;
+        const notice = {
+            offline: 'Связь прервалась. Восстанавливаем соединение…',
+            closed: 'Соединение закрыто. Войдите в комнату заново.'
+        }[config.runtime.status] ?? '';
+        for (const banner of [$('game-message'), $('settings-message')]) {
+            if (banner.textContent !== notice) banner.textContent = notice;
+            banner.hidden = !notice;
+        }
         updateTimers();
     }
     const unsubscribeStore = store.subscribe(render), unsubscribeConfig = config.subscribe(render);
@@ -302,14 +307,11 @@ function mountSettings(root, { config, store }) {
             }
             lastSource = source;
             loadingSource = undefined;
-            config.runtime.imageMessage = '';
             showSheet(next);
         } catch {
             if (disposed || version !== loadVersion) return;
             loadingSource = undefined;
             lastSource = source;
-            config.runtime.imageMessage = 'Не удалось открыть изображение. Выберите другой файл или набор.';
-            config.emit();
         }
     };
     bind($('symbol-preset'), 'change', (e) => {
@@ -328,14 +330,10 @@ function mountSettings(root, { config, store }) {
             if (disposed || version !== selectionVersion) return;
             config.local.sprite = file;
             config.local.symbolSource = 'custom';
-            config.runtime.imageMessage = '';
             config.local.saveNotes();
             await config.local.saveSprite(file);
         } catch {
-            if (!disposed && version === selectionVersion) {
-                config.runtime.imageMessage = 'Не удалось открыть файл как изображение. Предыдущее оформление сохранено.';
-                config.emit();
-            }
+            // Keep the previous symbol sheet when the selected file cannot be decoded.
         } finally {
             e.target.value = '';
         }
@@ -344,9 +342,6 @@ function mountSettings(root, { config, store }) {
         const label = shortcutLabel(config.runtime.notesKey.key);
         if (keyLabel.textContent !== label) keyLabel.textContent = label;
         if ($('symbol-preview').dataset.size !== String(store.getBoard(config.username)?.size ?? 9)) preview();
-        const message = config.runtime.message || config.runtime.imageMessage || config.local.persistenceError;
-        $('settings-message').textContent = message;
-        $('settings-message').hidden = !message;
         const presets = store.catalog.symbolPresets ?? [];
         const options = [...presets.map((p) => [p.id, p.label]), ...config.local.sprite ? [['custom', 'Мой файл']] : []];
         const custom = config.local.symbolSource === 'custom' && config.local.sprite;

@@ -1,30 +1,22 @@
 import { createEventBindings } from './events.js?v=12';
 
-const STATUS = { disabled: 'Канал добавлен. Бот не запущен.', connecting: 'Подключение…', connected: 'Подключён', auth_error: 'Ошибка авторизации бота', error: 'Ошибка подключения' };
-const REASON = {
-    join_timeout: 'Twitch не подтвердил канал. Проверьте название и переподключите его.',
-    channel_limit: 'Достигнут лимит каналов бота.',
-    rate_limit: 'Ожидаем разрешённого времени подключения.',
-    authentication: 'Оператору нужно проверить OAuth бота.',
-    connection: 'Бот восстанавливает связь с Twitch.',
-    channel_unavailable: 'Twitch сообщил, что канал недоступен.',
-    validation_unavailable: 'Не удалось проверить авторизацию Twitch.'
-};
+const STATUS = { connecting: 'Подключение…', connected: 'Подключён' };
 export function mountTwitchSettings(root, { network, config }) {
     const $ = (id) => root.querySelector(`#${id}`);
     const { bind, dispose: disposeBindings } = createEventBindings();
-    let disposed = false, busy = false, reading = false, wasReady = false, message = '', refreshError = '', signature = '';
+    let disposed = false, busy = false, reading = false, wasReady = false, signature = '';
     const channelInput = $('twitch-channel'), cooldownInput = $('twitch-cooldown');
     const canManage = () => config.runtime.ready && (!config.runtime.hostName || config.isHost);
     const mine = (binding) => binding.owner === config.username;
     const channelName = () => channelInput.value.trim().toLowerCase();
+    const validChannel = () => /^[a-z0-9_]{1,25}$/.test(channelName()) &&
+        Number.isInteger(cooldownInput.valueAsNumber) && cooldownInput.validity.valid;
     const selected = () => config.runtime.twitch.bindings.find((b) => b.channel === channelName());
     // Keep unsaved input local, even when another player's channel changes.
     let draftStarted = false;
     function selectChannel(binding) {
         channelInput.value = binding?.channel ?? '';
         cooldownInput.value = binding?.cooldownSeconds ?? 0;
-        message = '';
     }
     function rememberChannel() {
         config.setPreference('twitchChannel', channelInput.value);
@@ -42,15 +34,8 @@ export function mountTwitchSettings(root, { network, config }) {
         reading = true;
         try {
             await network.getTwitchStatus();
-            if (!disposed) {
-                refreshError = '';
-                render();
-            }
-        } catch (error) {
-            if (!disposed) {
-                refreshError = error.message;
-                render();
-            }
+        } catch {
+            // Keep the last known bindings until the next refresh.
         } finally {
             reading = false;
         }
@@ -58,13 +43,11 @@ export function mountTwitchSettings(root, { network, config }) {
     const mutate = async (action) => {
         if (busy || disposed || !canManage()) return;
         busy = true;
-        message = '';
-        refreshError = '';
         render();
         try {
             await action();
-        } catch (error) {
-            if (!disposed) message = error.message;
+        } catch {
+            // The draft stays editable if the server rejects the change.
         } finally {
             busy = false;
             if (!disposed) render();
@@ -72,7 +55,6 @@ export function mountTwitchSettings(root, { network, config }) {
     };
     bind(channelInput, 'input', () => {
         draftStarted = true;
-        message = '';
         const pasted = channelInput.value.trim().match(/^(?:(?:https?:\/\/)?(?:www\.)?twitch\.tv\/|[@#])([a-z0-9_]{1,25})\/?(?:[?#].*)?$/i);
         if (pasted) channelInput.value = pasted[1];
         const binding = selected();
@@ -81,21 +63,11 @@ export function mountTwitchSettings(root, { network, config }) {
     });
     bind(cooldownInput, 'input', () => {
         draftStarted = true;
-        message = '';
         render();
     });
     bind($('twitch-connect'), 'click', () => {
         const channel = channelName(), cooldown = cooldownInput.valueAsNumber;
-        if (!/^[a-z0-9_]{1,25}$/.test(channel)) {
-            message = 'Введите имя канала или ссылку на канал Twitch.';
-            render();
-            return;
-        }
-        if (!Number.isInteger(cooldown) || cooldown < 0 || cooldown > 86400) {
-            message = 'КД: целое число от 0 до 86400 секунд.';
-            render();
-            return;
-        }
+        if (!validChannel()) return;
         void mutate(async () => {
             await network.connectTwitch(channel, cooldown);
             if (disposed) return;
@@ -113,11 +85,7 @@ export function mountTwitchSettings(root, { network, config }) {
             rememberChannel();
         });
     });
-    bind($('twitch-refresh'), 'click', () => {
-        message = '';
-        refreshError = '';
-        void refresh();
-    });
+    bind($('twitch-refresh'), 'click', () => void refresh());
     bind($('twitch-bindings'), 'click', (e) => {
         const button = e.target.closest('[data-twitch-channel]');
         if (!button || busy) return;
@@ -181,28 +149,15 @@ export function mountTwitchSettings(root, { network, config }) {
         } else {
             connectButton.textContent = 'Подключить';
         }
-        $('twitch-connect').disabled = busy || !allowed || Boolean(foreign);
+        connectButton.disabled = busy || !allowed || Boolean(foreign) || !validChannel();
         $('twitch-disconnect').disabled = busy || !allowed || !binding || Boolean(foreign);
         $('twitch-refresh').disabled = busy || !ready;
         channelInput.disabled = busy;
         cooldownInput.disabled = busy || Boolean(foreign);
-        const status = $('twitch-status');
-        if (!ready) {
-            status.textContent = 'Нет связи с игровым сервером';
-        } else if (foreign) {
-            status.textContent = `Этот канал уже подключил игрок ${binding.owner}. Введите свой канал.`;
-        } else if (binding) {
-            status.textContent = STATUS[binding.status] ?? binding.status;
-        } else {
-            status.textContent = 'Канал не подключён';
-        }
-        const hint = message || refreshError || (binding && !foreign ? REASON[binding.reason] : '');
-        $('twitch-message').textContent = hint ?? '';
-        $('twitch-message').hidden = !hint;
+        $('twitch-status').textContent = STATUS[binding?.status] ?? 'Канал не подключён';
         if (becameReady) void refresh();
     }
     const unsubscribe = config.subscribe((reason) => {
-        if (reason === 'twitch') refreshError = '';
         if (reason === 'twitch' || wasReady !== config.runtime.ready) render();
     }), timer = setInterval(() => void refresh(), 10000);
     render();

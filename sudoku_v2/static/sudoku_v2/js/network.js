@@ -10,9 +10,10 @@ export function connectWebsocket({
     returnToJoin = () => location.replace('/sudoku-v2/'),
     twitchTimeoutMs = 10000
 }) {
-    let socket, retryTimer, requestTimer, contextRetryTimer, disposed = false, attempts = 0, contextVersion = null;
+    let socket, retryTimer, generationTimer, contextRetryTimer, disposed = false, attempts = 0, contextVersion = null;
     // Only tracks replies to already sent moves; disconnected edits are never queued.
-    const sentEdits = [];
+    const sentEdits = new Map();
+    let editSequence = 0;
     const twitchRequests = new Map();
     let twitchSequence = 0, lastTwitchSequence = 0;
     const twitchKinds = new Set(['connect_twitch', 'disconnect_twitch', 'get_twitch_status']);
@@ -50,7 +51,7 @@ export function connectWebsocket({
             twitchRequests.delete(data.requestId);
         }
         if (kind === 'error') {
-            request?.reject(new Error(data.message ?? 'Не удалось выполнить действие Twitch.'));
+            request?.reject(new Error(data.code));
             return;
         }
         if (Array.isArray(data.bindings) && (!request || request.sequence >= lastTwitchSequence) && (data.serverNow ?? 0) >= config.runtime.twitch.serverNow) {
@@ -60,9 +61,8 @@ export function connectWebsocket({
         }
         request?.resolve(data);
     };
-    const status = (value, message = '') => {
+    const status = (value) => {
         config.runtime.status = value;
-        config.runtime.message = message;
         if (value !== 'connected') config.runtime.ready = false;
         config.emit();
     };
@@ -76,25 +76,31 @@ export function connectWebsocket({
         contextVersion = config.preferenceVersion;
         send('set_context', { ...config.toSendableContext(), generationId: store.getBoard(config.username)?.generationId ?? null });
     };
-    const clearRequests = () => {
-        clearTimeout(requestTimer);
-        sentEdits.length = 0;
+    const finishGeneration = () => {
+        clearTimeout(generationTimer);
         config.runtime.pending = false;
     };
-    const watchRequests = () => {
-        clearTimeout(requestTimer);
-        if (!sentEdits.length && !config.runtime.pending) return;
-        requestTimer = setTimeout(() => {
-            clearRequests();
-            status('offline', 'Ответ задерживается. Восстанавливаем состояние…');
-            socket.close();
-        }, 10000);
+    const finishEdit = (requestId) => {
+        // Servers predating move IDs reply in send order.
+        const id = requestId ?? sentEdits.keys().next().value;
+        const request = sentEdits.get(id);
+        if (!request) return;
+        clearTimeout(request.timer);
+        sentEdits.delete(id);
+        return request.edit;
     };
-    const connectionFailed = (error) => {
+    const clearRequests = () => {
+        finishGeneration();
+        for (const request of sentEdits.values()) clearTimeout(request.timer);
+        sentEdits.clear();
+    };
+    const connectionFailed = () => {
         clearRequests();
-        status('offline', error.message);
+        status('offline');
         socket.close();
     };
+    // Every request expires ten seconds after sending, regardless of other traffic.
+    const startTimer = () => setTimeout(connectionFailed, 10000);
     const open = () => {
         if (disposed) return;
         const current = new WebSocketClass(url);
@@ -108,54 +114,53 @@ export function connectWebsocket({
         });
         current.addEventListener('message', (event) => {
             if (disposed || current !== socket) return;
+            let reply;
             try {
-                const { kind, data = {} } = JSON.parse(event.data);
-                if (kind === 'twitch_status' || kind === 'error' && twitchKinds.has(data.requestKind)) {
-                    receiveTwitch(kind, data);
-                } else if (['board_data', 'set_value', 'boards_generated'].includes(kind)) {
-                    const own = data.board?.name === config.username;
-                    const acknowledgedEdit = own && kind === 'set_value' ? sentEdits.shift() : undefined;
-                    if (data.config?.username === config.username) {
-                        clearRequests();
-                        config.runtime.ready = true;
-                        attempts = 0;
-                    } else if (kind === 'boards_generated') config.runtime.pending = false;
-                    store.applySnapshot(data, acknowledgedEdit);
-                    watchRequests();
-                    config.emit();
-                    flushContext();
-                } else if (kind === 'participants_data') {
-                    store.applySnapshot(data);
-                } else if (kind === 'bonus_applied') {
-                    store.applyBonusEvent(data);
-                } else if (kind === 'context_data') {
-                    config.ackContext(data.config, contextVersion ?? -1);
-                    contextVersion = null;
-                    flushContext();
-                } else if (kind === 'error') {
-                    if (data.requestKind === 'set_context' || ['stale_context', 'invalid_context'].includes(data.code)) {
-                        contextVersion = null;
-                        if (data.code === 'board_busy') {
-                            clearTimeout(contextRetryTimer);
-                            contextRetryTimer = setTimeout(flushContext, 250);
-                        }
-                    } else if (['generate_board', 'generate_boards'].includes(data.requestKind)) {
-                        config.runtime.pending = false;
-                        watchRequests();
-                    } else if (!data.requestKind || data.requestKind === 'set_value') {
-                        if (sentEdits.length) store.applySnapshot({}, sentEdits.shift());
-                        else config.runtime.pending = false;
-                        watchRequests();
-                    }
-                    config.runtime.message = data.message ?? 'Не удалось выполнить действие. Попробуйте ещё раз.';
-                    if (['stale_generation', 'stale_context', 'reset_required'].includes(data.code)) {
-                        config.runtime.ready = false;
-                        send('get_board_data');
-                    }
-                    config.emit();
-                }
+                reply = JSON.parse(event.data);
             } catch {
-                config.runtime.message = 'Не удалось прочитать ответ сервера. Обновите страницу.';
+                // Leave the original request deadline in force.
+                return;
+            }
+            if (!reply || reply.data === null) return;
+            const { kind, data = {} } = reply;
+            if (kind === 'twitch_status' || kind === 'error' && twitchKinds.has(data.requestKind)) {
+                receiveTwitch(kind, data);
+            } else if (['board_data', 'set_value', 'boards_generated'].includes(kind)) {
+                const own = data.board?.name === config.username;
+                const acknowledgedEdit = own && kind === 'set_value' ? finishEdit(data.requestId) : undefined;
+                if (data.config?.username === config.username) {
+                    clearRequests();
+                    config.runtime.ready = true;
+                    attempts = 0;
+                } else if (kind === 'boards_generated') finishGeneration();
+                store.applySnapshot(data, acknowledgedEdit);
+                config.emit();
+                flushContext();
+            } else if (kind === 'participants_data') {
+                store.applySnapshot(data);
+            } else if (kind === 'bonus_applied') {
+                store.applyBonusEvent(data);
+            } else if (kind === 'context_data') {
+                config.ackContext(data.config, contextVersion ?? -1);
+                contextVersion = null;
+                flushContext();
+            } else if (kind === 'error') {
+                if (data.requestKind === 'set_context' || ['stale_context', 'invalid_context'].includes(data.code)) {
+                    contextVersion = null;
+                    if (data.code === 'board_busy') {
+                        clearTimeout(contextRetryTimer);
+                        contextRetryTimer = setTimeout(flushContext, 250);
+                    }
+                } else if (['generate_board', 'generate_boards'].includes(data.requestKind)) {
+                    finishGeneration();
+                } else if (data.requestKind === 'set_value') {
+                    const edit = finishEdit(data.requestId);
+                    if (edit) store.applySnapshot({}, edit);
+                }
+                if (['stale_generation', 'stale_context', 'reset_required'].includes(data.code)) {
+                    config.runtime.ready = false;
+                    send('get_board_data');
+                }
                 config.emit();
             }
         });
@@ -171,10 +176,10 @@ export function connectWebsocket({
                 return;
             }
             if (event.code === 4401) {
-                status('closed', 'Войдите в комнату заново.');
+                status('closed');
                 return;
             }
-            status('offline', 'Связь прервалась. Восстанавливаем соединение…');
+            status('offline');
             if (reconnect) retryTimer = setTimeout(open, Math.min(15000, 1000 * 2 ** attempts++));
         });
     };
@@ -184,14 +189,13 @@ export function connectWebsocket({
     const requestGeneration = (kind, data) => {
         if (config.generationBusy) return false;
         config.runtime.pending = true;
-        config.runtime.message = '';
         config.emit();
         try {
             send(kind, data);
-            watchRequests();
+            generationTimer = startTimer();
             return true;
-        } catch (error) {
-            connectionFailed(error);
+        } catch {
+            connectionFailed();
             return false;
         }
     };
@@ -204,11 +208,11 @@ export function connectWebsocket({
             const edit = store.editCell(cellIndex, value);
             if (config.runtime.ready && socket?.readyState === 1) {
                 try {
-                    send('set_value', { boardName, generationId, cellIndex, value });
-                    sentEdits.push(edit);
-                    watchRequests();
-                } catch (error) {
-                    connectionFailed(error);
+                    const requestId = ++editSequence;
+                    send('set_value', { boardName, generationId, cellIndex, value, requestId });
+                    sentEdits.set(requestId, { edit, timer: startTimer() });
+                } catch {
+                    connectionFailed();
                 }
             }
             return true;

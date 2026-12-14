@@ -188,6 +188,10 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
         response_kind, broadcast = self.request_routes[kind]
         handler = getattr(self.service, kind)
         twitch_request=response_kind=='twitch_status'
+        # Correlate only the sender's move replies, including rejected moves.
+        reply_metadata = {}
+        if kind == "set_value" and type(data.get("requestId")) is int:
+            reply_metadata["requestId"] = data["requestId"]
 
         try:
             if twitch_request and (not isinstance(data.get('requestId'),str) or not 1<=len(data['requestId'])<=128):
@@ -197,12 +201,13 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
             if error.code == "connection_replaced":
                 await self.close(code=4409)
             else:
-                await self.send_error(error.code, error.message, requestKind=kind,
-                                      **({'requestId': data.get('requestId')} if twitch_request else {}))
+                if twitch_request:
+                    reply_metadata["requestId"] = data.get("requestId")
+                await self.send_error(error.code, error.message, requestKind=kind, **reply_metadata)
             return
 
         bonus_event = response_data.pop('_bonus_event', None)
-        message = {"kind": response_kind, "data": response_data}
+        message = {"kind": response_kind, "data": {**response_data, **reply_metadata}}
         await self.send(text_data=json.dumps(message))
         if twitch_request and kind!='get_twitch_status':
             await self.channel_layer.group_send(self.group_name,{'type':'twitch_changed','sender':self.channel_name})

@@ -1,4 +1,4 @@
-import { LocalContext } from './local-context.js?v=12';
+import { LocalContext } from './local-context.js?v=28';
 const DEFAULT_ALLOWED_VALUES = Object.freeze(['', 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 const DEFAULT_PREFERENCES = Object.freeze({
     difficulty: 'medium',
@@ -30,7 +30,6 @@ export class SudokuConfig {
             menuOpen: false,
             pending: false,
             clockOffset: 0,
-            message: '',
             symbolSheet: null,
             twitch: { bindings: [], workerStatus: 'disabled', serverNow: 0 }
         };
