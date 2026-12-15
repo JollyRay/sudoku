@@ -1,17 +1,35 @@
-{% extends "base.html" %}
-
+{% extends "bunker/base.html" %}
+{% load static %}
+{% block title %}Вход в лобби — Бункер{% endblock %}
 {% block content %}
-
-<form method="post" class="create-lobby-form">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <div>
-        <label for="{{ form.nick.id_for_label }}">Nick:</label>{{ form.nick }}
-    </div>
-    <div>
-        <label for="{{ form.code.id_for_label }}">Code:</label>{{ form.code }}
-    </div>
-    <input type="submit" value="Угусь!">
-</form>
-
+<main id="main" class="entry-layout">
+    <section class="entry-intro" aria-labelledby="entry-title">
+        <h1 id="entry-title">Бункер</h1>
+        <p class="entry-lead">У каждого своя история.<br>Решение — общее.</p>
+        <p>Соберите игроков в одной комнате, получите персонажей и решите, какие характеристики раскрыть.</p>
+        <div class="entry-guide">
+            <h2>Одна компания — один код</h2>
+            <p>Договоритесь о коде лобби и передайте его всем игрокам. Первый вошедший станет ведущим и сможет начать игру.</p>
+        </div>
+    </section>
+    <section class="entry-form-panel" aria-labelledby="join-heading">
+        <h2 id="join-heading">Войти в лобби</h2>
+        <p class="muted">Новое лобби создастся при первом входе.</p>
+        <form method="post" id="join-form">
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+            {% for field in form %}
+            <div class="field">
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.help_text %}<p class="hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+                {% if field.errors %}<div class="form-errors" role="alert">{{ field.errors }}</div>{% endif %}
+            </div>
+            {% endfor %}
+            <button type="submit" class="button primary full-width">Войти в лобби</button>
+        </form>
+        <p class="entry-note">Карточка персонажа видна только вам, пока вы не откроете её характеристики.</p>
+    </section>
+</main>
 {% endblock %}
+{% block scripts %}<script src="{% static 'bunker/js/entry.js' %}" defer></script>{% endblock %}

@@ -14,6 +14,15 @@ class JoinLobbyForm(forms.Form):
         label="Название комнаты",
         max_length=32,
     )
+    host_mode = forms.BooleanField(
+        label="Режим хоста",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"aria-describedby": "host-hint"}),
+    )
+
+    def __init__(self, *args: Any, host_token: str = "", **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.host_token = host_token
 
     def clean(self) -> dict[str, Any]:
         cleaned_data = super().clean() or {}
@@ -23,10 +32,10 @@ class JoinLobbyForm(forms.Form):
         if (
             username
             and room_name
-            and SudokuV2Storage().is_username_active(room_name, username)
+            and SudokuV2Storage().is_username_taken(room_name, username, self.host_token)
         ):
             raise forms.ValidationError(
-                "Пользователь с таким именем уже находится в этой комнате.",
+                "Это имя в комнате уже занято. Выберите другое.",
                 code="duplicate_lobby_username",
             )
 

@@ -1,0 +1,41 @@
+{
+  "parameters": [
+    {"attribute_type":"living_creature","name":"Человек, {age} лет","arguments":{"age":{"gap_type":"range","min":18,"max":75}},"weight":8},
+    {"attribute_type":"living_creature","name":"Человек, {age} лет, группа крови {blood}","arguments":{"age":{"gap_type":"range","min":20,"max":60},"blood":{"gap_type":"select","args":["I","II","III","IV"]}},"weight":4},
+    {"attribute_type":"living_creature","name":"Человек, 42 года, близнец","arguments":{},"weight":1},
+    {"attribute_type":"physique","name":"Спортивное телосложение, рост {height} см","arguments":{"height":{"gap_type":"range","min":155,"max":200}},"weight":3},
+    {"attribute_type":"physique","name":"Худощавое телосложение","arguments":{},"weight":4},
+    {"attribute_type":"physique","name":"Крепкое телосложение, ведущая рука — {hand}","arguments":{"hand":{"gap_type":"select","args":["левая","правая"]}},"weight":5},
+    {"attribute_type":"trait","name":"Спокойный и терпеливый","arguments":{},"weight":5},
+    {"attribute_type":"trait","name":"Любопытный, но импульсивный","arguments":{},"weight":3},
+    {"attribute_type":"trait","name":"{trait}, умеет договариваться","arguments":{"trait":{"gap_type":"select","args":["Настойчивый","Осторожный","Прямолинейный"]}},"weight":4},
+    {"attribute_type":"profession","name":"Врач скорой помощи, стаж {years} лет","arguments":{"years":{"gap_type":"range","min":2,"max":15}},"weight":3},
+    {"attribute_type":"profession","name":"Инженер, специализация: {area}","arguments":{"area":{"gap_type":"select","args":["очистка воды","электросети","вентиляция"]}},"weight":5},
+    {"attribute_type":"profession","name":"Учитель биологии","arguments":{},"weight":4},
+    {"attribute_type":"health","name":"Здоров","arguments":{},"weight":8},
+    {"attribute_type":"health","name":"Аллергия: {allergy}","arguments":{"allergy":{"gap_type":"select","args":["пыльца","орехи","шерсть животных"]}},"weight":3},
+    {"attribute_type":"health","name":"Близорукость, есть запасные очки","arguments":{},"weight":4},
+    {"attribute_type":"enthusiasm","name":"Выращивание овощей, опыт {years} лет","arguments":{"years":{"gap_type":"range","min":1,"max":12}},"weight":4},
+    {"attribute_type":"enthusiasm","name":"Ремонт велосипедов","arguments":{},"weight":3},
+    {"attribute_type":"enthusiasm","name":"{hobby}","arguments":{"hobby":{"gap_type":"select","args":["Радиолюбительство","Пешие походы","Шитьё"]}},"weight":5},
+    {"attribute_type":"fear","name":"Замкнутые пространства","arguments":{},"weight":2},
+    {"attribute_type":"fear","name":"Высота","arguments":{},"weight":4},
+    {"attribute_type":"fear","name":"Боится {fear}","arguments":{"fear":{"gap_type":"select","args":["темноты","огня","глубокой воды"]}},"weight":3},
+    {"attribute_type":"inventory","name":"Набор ручных инструментов","arguments":{},"weight":5},
+    {"attribute_type":"inventory","name":"Аптечка и {count} перевязочных пакетов","arguments":{"count":{"gap_type":"range","min":2,"max":8}},"weight":4},
+    {"attribute_type":"inventory","name":"{item}","arguments":{"item":{"gap_type":"select","args":["Механический фильтр воды","Радиоприёмник с динамо-машиной","Комплект семян овощей"]}},"weight":2},
+    {"attribute_type":"backpack","name":"Вода {liters} л и {food}","arguments":{"liters":{"gap_type":"range","min":1,"max":4},"food":{"gap_type":"select","args":["сухари","консервы","сухофрукты"]}},"weight":5},
+    {"attribute_type":"backpack","name":"Спальный мешок и тёплая одежда","arguments":{},"weight":4},
+    {"attribute_type":"backpack","name":"Блокнот, карандаши и карта местности","arguments":{},"weight":3},
+    {"attribute_type":"additional_information","name":"Знает устройство фильтра воды","arguments":{},"weight":3},
+    {"attribute_type":"additional_information","name":"Говорит на {language} языке","arguments":{"language":{"gap_type":"select","args":["английском","испанском","китайском"]}},"weight":5},
+    {"attribute_type":"additional_information","name":"Провёл {months} месяцев на полярной станции","arguments":{"months":{"gap_type":"range","min":3,"max":18}},"weight":1},
+    {"attribute_type":"ability","name":"Возможность 1 (заглушка)","arguments":{},"weight":1},
+    {"attribute_type":"ability","name":"Возможность 2 (заглушка)","arguments":{},"weight":1}
+  ],
+  "scenarios": [
+    {"name":"После солнечной бури","template":"Солнечная буря вывела из строя электросети. В бункере есть продовольствие на {months} месяцев, фильтр воды и теплица. Снаружи связь отсутствует. Решите, какие навыки помогут группе пережить изоляцию.","arguments":{"months":{"gap_type":"range","min":6,"max":24}},"weight":5},
+    {"name":"Вулканическая зима","template":"Пепел закрыл небо. Бункер расположен {location}. Запас топлива рассчитан на {months} месяцев. Для дальнейшей жизни придётся восстановить отопление и наладить выращивание пищи.","arguments":{"location":{"gap_type":"select","args":["в горах","под старой исследовательской станцией","на окраине города"]},"months":{"gap_type":"range","min":4,"max":12}},"weight":3},
+    {"name":"Большая вода","template":"Наводнение отрезало район от суши. Укрытие сухое, но выход пока затоплен. Внутри есть мастерская, небольшая библиотека и резервуар питьевой воды. Насос требует ремонта; обитателям предстоит организовать совместную жизнь.","arguments":{},"weight":2}
+  ]
+}
