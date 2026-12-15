@@ -2,18 +2,25 @@
 
 import json
 from importlib import import_module
+from typing import ClassVar
 
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
+from bunker.models import Parameter, Scenario
+from bunker.utils.generation import generate_character, generate_scenario
+
 
 class CatalogMigrationTests(TransactionTestCase):
-    migrate_from = [("bunker", "0004_parameter_extra_param")]
-    migrate_to = [("bunker", "0005_weighted_templates")]
+    migrate_from: ClassVar = [("bunker", "0004_parameter_extra_param")]
+    migrate_to: ClassVar = [("bunker", "0005_weighted_templates")]
 
     def setUp(self) -> None:
         super().setUp()
+        # A fresh test database includes abilities, which pre-0006 schemas reject.
+        Parameter.objects.all().delete()
+        Scenario.objects.all().delete()
         executor = MigrationExecutor(connection)
         executor.migrate(self.migrate_from)
         self.old_apps = executor.loader.project_state(self.migrate_from).apps
@@ -96,3 +103,59 @@ class CatalogMigrationTests(TransactionTestCase):
                 "a": "additional_information",
             },
         )
+
+
+class InitialCatalogTests(TransactionTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        MigrationExecutor(connection).migrate([("bunker", "0006_ability_type")])
+        Parameter.objects.all().delete()
+        Scenario.objects.all().delete()
+
+    def tearDown(self) -> None:
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes("bunker"))
+        super().tearDown()
+
+    def migrate_catalog(self) -> None:
+        MigrationExecutor(connection).migrate([("bunker", "0007_initial_catalog")])
+
+    def test_new_install_can_generate_a_round_without_manual_seeding(self) -> None:
+        MigrationExecutor(connection).migrate([("bunker", None)])
+        self.migrate_catalog()
+
+        self.assertEqual(Parameter.objects.count(), 32)
+        self.assertEqual(Scenario.objects.count(), 3)
+        character = generate_character()
+        self.assertEqual(len(character["attributes"]), 10)
+        self.assertEqual(len(set(character["abilities"])), 2)
+        self.assertTrue(generate_scenario()["text"])
+
+    def test_rollback_and_reapply_preserve_edits(self) -> None:
+        self.migrate_catalog()
+        edited = Parameter.objects.get(name="Здоров")
+        edited.weight = 0
+        edited.save()
+
+        MigrationExecutor(connection).migrate([("bunker", "0006_ability_type")])
+        self.migrate_catalog()
+
+        edited.refresh_from_db()
+        self.assertEqual(edited.weight, 0)
+        self.assertEqual(Parameter.objects.count(), 32)
+        self.assertEqual(Scenario.objects.count(), 3)
+
+    def test_existing_parameter_prevents_import_even_when_disabled(self) -> None:
+        existing = Parameter.objects.create(name="Здоров", attribute_type="health", weight=0)
+        self.migrate_catalog()
+
+        actual = Parameter.objects.get()
+        self.assertEqual((actual.pk, actual.weight), (existing.pk, 0))
+        self.assertFalse(Scenario.objects.exists())
+
+    def test_existing_scenario_prevents_import(self) -> None:
+        existing = Scenario.objects.create(name="Сценарий", template="Текст")
+        self.migrate_catalog()
+
+        self.assertEqual(Scenario.objects.get().pk, existing.pk)
+        self.assertFalse(Parameter.objects.exists())
