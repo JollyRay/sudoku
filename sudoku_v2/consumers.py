@@ -1,32 +1,47 @@
 import asyncio
 import json
+import logging
 import secrets
 from contextlib import suppress
-from typing import Any
+from typing import Any, ClassVar
 
+from asgiref.typing import ASGIReceiveCallable, ASGISendCallable, Scope
 from channels.generic.websocket import AsyncWebsocketConsumer  # type: ignore[import-untyped]
 
+from .broadcast import publish_bonus, room_group_name
 from .service import SudokuV2Error, SudokuV2Service
 from .storage import SudokuV2Storage
-from .broadcast import room_group_name, publish_bonus
 from .twitch.registry import TwitchError
+
+logger = logging.getLogger(__name__)
 
 
 class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
-    request_routes = {
+    request_routes: ClassVar[dict[str, tuple[str, bool]]] = {
         "get_board_data": ("board_data", False),
         "set_value": ("set_value", True),
         "set_context": ("context_data", False),
         "generate_board": ("board_data", True),
+        "generate_boards": ("boards_generated", True),
         "connect_twitch": ("twitch_status", False),
         "disconnect_twitch": ("twitch_status", False),
         "get_twitch_status": ("twitch_status", False),
     }
 
-    async def connect(self) -> None:
+    async def __call__(self, scope: Scope, receive: ASGIReceiveCallable, send: ASGISendCallable) -> None:
         self.group_joined = False
         self.presence_acquired = False
-        self.presence_task = None
+        self.presence_task: asyncio.Task[None] | None = None
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Channels cancels this connection's reader after disconnect().
+            # Wait for it to stop so it cannot take the departure event off
+            # the shared Redis queue and lose it on cancellation.
+            if self.presence_acquired:
+                await self.leave_room()
+
+    async def connect(self) -> None:
         session = self.scope.get("session", {})
         lobby = session.get("sudoku_v2_room")
         username = session.get("sudoku_v2_username")
@@ -46,6 +61,8 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
             lobby,
             username,
             self.connection_id,
+            request_host=session.get("sudoku_v2_host_mode", False),
+            host_token=session.get("sudoku_v2_host_token", ""),
         )
         if not self.presence_acquired:
             await self.accept()
@@ -58,21 +75,10 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
             self.storage,
             self.connection_id,
         )
-        try:
-            await self.channel_layer.group_add(self.group_name, self.channel_name)
-            self.group_joined = True
-            await self.accept()
-            await self.broadcast_participants_changed()
-        except BaseException:
-            if self.group_joined:
-                with suppress(Exception):
-                    await self.channel_layer.group_discard(
-                        self.group_name,
-                        self.channel_name,
-                    )
-            await self.release_presence()
-            raise
-
+        await self.channel_layer.group_add(self.group_name, self.channel_name)
+        self.group_joined = True
+        await self.accept()
+        await self.broadcast_participants_changed()
         self.presence_task = asyncio.create_task(self.keep_presence_alive())
 
     async def broadcast_participants_changed(self) -> None:
@@ -84,6 +90,9 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
     async def participants_changed(self, event: dict[str, Any]) -> None:
         if event.get("sender") == self.channel_name:
             return
+        await self.send_participants()
+
+    async def send_participants(self) -> None:
         # Read current membership instead of replaying an old join/leave delta.
         # A delayed departure event cannot hide a player who has since rejoined.
         boards = await self.service.get_participant_boards()
@@ -91,20 +100,25 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
             "boards": boards, "serverNow": self.service.now_ms(),
         }}))
 
-    async def disconnect(self, close_code: int) -> None:
-        if self.presence_task is not None:
-            self.presence_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await self.presence_task
-
+    async def leave_room(self) -> None:
         try:
+            if self.presence_task is not None:
+                self.presence_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await self.presence_task
+
             if self.group_joined:
                 await self.channel_layer.group_discard(
                     self.group_name,
                     self.channel_name,
                 )
         finally:
-            await self.release_presence()
+            await self.storage.release_presence(
+                self.lobby,
+                self.username,
+                self.connection_id,
+            )
+            await self.broadcast_participants_changed()
 
     async def keep_presence_alive(self) -> None:
         renewal_interval = self.storage.PRESENCE_EXPIRY_SECONDS / 3
@@ -117,28 +131,13 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
                     self.connection_id,
                 )
             except Exception:
+                logger.exception("Failed to renew SudokuV2 presence during heartbeat")
                 await self.close(code=1011)
                 return
 
             if not renewed:
                 await self.close(code=4409)
                 return
-
-    async def release_presence(self) -> None:
-        if not self.presence_acquired:
-            return
-
-        try:
-            await self.storage.release_presence(
-                self.lobby,
-                self.username,
-                self.connection_id,
-            )
-            # Refresh membership even if this lease already expired. Recipients
-            # fetch current presence, so a replacement connection stays visible.
-            await self.broadcast_participants_changed()
-        finally:
-            self.presence_acquired = False
 
     async def receive(
         self,
@@ -185,6 +184,10 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
         response_kind, broadcast = self.request_routes[kind]
         handler = getattr(self.service, kind)
         twitch_request=response_kind=='twitch_status'
+        # Correlate only the sender's move replies, including rejected moves.
+        reply_metadata = {}
+        if kind == "set_value" and type(data.get("requestId")) is int:
+            reply_metadata["requestId"] = data["requestId"]
 
         try:
             if twitch_request and (not isinstance(data.get('requestId'),str) or not 1<=len(data['requestId'])<=128):
@@ -194,12 +197,16 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
             if error.code == "connection_replaced":
                 await self.close(code=4409)
             else:
-                await self.send_error(error.code, error.message, requestKind=kind,
-                                      **({'requestId': data.get('requestId')} if twitch_request else {}))
+                if twitch_request:
+                    reply_metadata["requestId"] = data.get("requestId")
+                await self.send_error(error.code, error.message, requestKind=kind, **reply_metadata)
+                if error.code == "target_left":
+                    # The host may have submitted before the departure arrived.
+                    await self.send_participants()
             return
 
         bonus_event = response_data.pop('_bonus_event', None)
-        message = {"kind": response_kind, "data": response_data}
+        message = {"kind": response_kind, "data": {**response_data, **reply_metadata}}
         await self.send(text_data=json.dumps(message))
         if twitch_request and kind!='get_twitch_status':
             await self.channel_layer.group_send(self.group_name,{'type':'twitch_changed','sender':self.channel_name})
@@ -223,6 +230,7 @@ class SudokuV2Consumer(AsyncWebsocketConsumer):  # type: ignore[misc]
                 self.connection_id,
             )
         except Exception:
+            logger.exception("Failed to renew SudokuV2 presence before a request")
             await self.send_error(
                 "presence_unavailable",
                 "Не удалось проверить подключение. Подключитесь повторно.",

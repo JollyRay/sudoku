@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Set
 
@@ -16,7 +17,7 @@ logger: logging.Logger = logging.getLogger(__name__)
 class CommitGuard:
     key: str
     kind: str
-    expected: str | dict[str, str] | None
+    expected: str | Mapping[str, str | None] | None
 
 
 @dataclass(frozen=True)
@@ -124,36 +125,6 @@ class RedisClient(metaclass=Singleton):
         except (ResponseError, ConnectionError, TimeoutError) as e:
             logger.error(f"Error renewing key '{key}': {e}")
             raise
-
-    async def acquire_room_presence(self, prefix: str, key: str, token: str, expiry: int, epoch: str = '') -> bool:
-        """Start/join a room atomically, discarding abandoned data before its first lease."""
-        script = """
-            if redis.call('exists', KEYS[1]) == 1 then return 0 end
-            if #redis.call('keys', ARGV[1] .. ':presence:*') == 0 then
-                for _, key in ipairs(redis.call('keys', ARGV[1] .. ':*')) do
-                    redis.call('del', key)
-                end
-                if ARGV[4] ~= '' then redis.call('set', ARGV[1] .. ':epoch', ARGV[4]) end
-            end
-            redis.call('set', KEYS[1], ARGV[2], 'EX', ARGV[3])
-            return 1
-        """
-        return bool(await self._redis_client.eval(script, 1, key, prefix, token, expiry, epoch))
-
-    async def release_room_presence(self, prefix: str, key: str, token: str) -> bool:
-        """Release only this lease; last departure removes only this room's keys."""
-        script = """
-            local current = redis.call('get', KEYS[1])
-            if current and current ~= ARGV[2] then return 0 end
-            if current then redis.call('del', KEYS[1]) end
-            if #redis.call('keys', ARGV[1] .. ':presence:*') == 0 then
-                for _, key in ipairs(redis.call('keys', ARGV[1] .. ':*')) do
-                    redis.call('del', key)
-                end
-            end
-            return current and 1 or 0
-        """
-        return bool(await self._redis_client.eval(script, 1, key, prefix, token))
 
     def exists_sync(self, key: str) -> bool:
         client = self._create_connection_sync()

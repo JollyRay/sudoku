@@ -97,23 +97,16 @@ export function renderEffects(grid, board, effects, now) {
         }
     }
 }
-export function effectBadges(board, effects, catalog, now) {
-    const groups = new Map();
-    for (const effect of effects) {
-        const group = groups.get(effect.kind) ?? { count: 0, expiresAt: 0 };
-        group.count++;
-        group.expiresAt = Math.max(group.expiresAt, effect.expiresAt);
-        groups.set(effect.kind, group);
-    }
-    const result = [];
-    for (const [kind, group] of groups) {
-        const definition = catalog.find((b) => b.id === kind);
-        result.push({
-            text: `${definition?.symbol ?? '◇'} ×${group.count} ${Math.ceil((group.expiresAt - now) / 1000)}с`,
-            label: `${definition?.label ?? kind}: ${group.count}, осталось ${Math.ceil((group.expiresAt - now) / 1000)} с`
-        });
-    }
-    if ([board.rowOrder, board.columnOrder].some((order) => order?.some((v, i) => v !== i)))
-        result.push({ text: '⇄', label: 'Строки или столбцы переставлены до новой доски' });
-    return result;
+export function renderEffectIcons(container, board, effects, catalog) {
+    const kinds = new Set(effects.map((effect) => effect.kind));
+    if ([board.rowOrder, board.columnOrder].some((order) => order?.some((v, i) => v !== i))) kinds.add('SWAP');
+    container.replaceChildren(...catalog.filter(({ id }) => kinds.has(id)).map(({ symbol, label }) => {
+        const icon = document.createElement('span');
+        icon.className = 'effect-icon';
+        icon.textContent = symbol;
+        icon.setAttribute('role', 'img');
+        icon.setAttribute('aria-label', label);
+        icon.title = label;
+        return icon;
+    }));
 }

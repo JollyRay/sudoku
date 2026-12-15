@@ -12,9 +12,19 @@ export function createGameState(config) {
         if (!board || typeof board.name !== 'string') return false;
         const previous = boards.get(board.name);
         if (previous && board.revision < previous.revision) return false;
-        if (board.name === config.username && (previous?.generationId !== board.generationId || board.completed)) localEdits.clear();
+        if (board.name === config.username) {
+            const changed = previous?.generationId !== board.generationId;
+            if (changed || board.completed) localEdits.clear();
+            if (changed && config.runtime.hostName) {
+                config.runtime.selectedCell = null;
+                config.setAllowedValues(['', ...Array.from({ length: board.size }, (_, i) => i + 1)]);
+            }
+        }
         boards.set(board.name, structuredClone(board));
         return true;
+    }
+    function updateActiveBoard(board) {
+        if (!activeNames || activeNames.has(board.name)) updateBoard(board);
     }
     function publish() {
         const own = store.getBoard(config.username);
@@ -59,24 +69,27 @@ export function createGameState(config) {
         },
         applyBonusEvent(data) {
             syncClock(data.serverNow);
-            for (const board of data.targets ?? []) if (!activeNames || activeNames.has(board.name)) updateBoard(board);
+            data.targets?.forEach(updateActiveBoard);
             publish();
         },
         applySnapshot(data, acknowledgedEdit) {
-            if (data.config?.username === config.username) localEdits.clear();
+            const ownContext = data.config?.username === config.username;
+            if (ownContext) localEdits.clear();
             if (acknowledgedEdit && localEdits.get(acknowledgedEdit.cellIndex) === acknowledgedEdit)
                 localEdits.delete(acknowledgedEdit.cellIndex);
             if (data.catalog) store.catalog = data.catalog;
+            if ('hostName' in data) config.runtime.hostName = data.hostName;
             syncClock(data.serverNow);
             if (Array.isArray(data.boards)) {
-                if (data.config?.username === config.username) boards.clear();
+                if (ownContext) boards.clear();
                 activeNames = new Set(data.boards.map((board) => board.name));
                 for (const name of boards.keys()) if (!activeNames.has(name)) boards.delete(name);
                 for (const board of data.boards) updateBoard(board);
             }
-            if (data.board && (!activeNames || activeNames.has(data.board.name))) updateBoard(data.board);
+            if (data.board) updateActiveBoard(data.board);
+            data.updates?.forEach(updateActiveBoard);
             // Subscribers always see the full participant list, never a partial snapshot.
-            if (data.config?.username === config.username) config.applyServerContext(data.config);
+            if (ownContext) config.applyServerContext(data.config);
             publish();
         }
     };

@@ -1,4 +1,4 @@
-import { LocalContext } from './local-context.js?v=12';
+import { LocalContext } from './local-context.js?v=28';
 const DEFAULT_ALLOWED_VALUES = Object.freeze(['', 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 const DEFAULT_PREFERENCES = Object.freeze({
     difficulty: 'medium',
@@ -22,17 +22,24 @@ export class SudokuConfig {
         this.dirtyPreferences = new Map();
         this.runtime = {
             ready: false,
+            hostName: null,
             status: 'connecting',
             selectedCell: null,
             forcedValue: null,
+            notesKey: { key: 'Control', code: '' },
             menuOpen: false,
             pending: false,
             clockOffset: 0,
-            message: '',
             symbolSheet: null,
             twitch: { bindings: [], workerStatus: 'disabled', serverNow: 0 }
         };
         this.local = new LocalContext(room, username, { storage, onChange: () => this.emit('local') });
+    }
+    get isHost() {
+        return this.runtime.hostName === this.username;
+    }
+    get generationBusy() {
+        return !this.runtime.ready || this.runtime.pending;
     }
     setAllowedValues(values) {
         if (!Array.isArray(values) || values.some((v) => v !== '' && (!Number.isInteger(v) || v < 0 || v > 16))) throw new TypeError('Invalid values');
@@ -44,6 +51,12 @@ export class SudokuConfig {
     }
     emit(reason = 'runtime') {
         for (const listener of this.listeners) listener(reason);
+    }
+    setNotesKey({ key, code }) {
+        // Use the physical key across layouts, but accept either side of a modifier.
+        const modifier = ['Control', 'Shift', 'Alt', 'Meta'].includes(key);
+        this.runtime.notesKey = { key, code: modifier ? '' : code };
+        this.emit();
     }
     setPreference(key, value) {
         if (!(key in DEFAULT_PREFERENCES)) throw new TypeError('Unknown preference');
@@ -66,10 +79,15 @@ export class SudokuConfig {
         this.applyServerContext(context);
     }
     toSendableContext() {
+        const preferences = { ...this.preferences };
+        if (this.runtime.hostName) {
+            delete preferences.size;
+            delete preferences.difficulty;
+        }
         return {
             username: this.username,
             allowedValues: [...this.allowedValues],
-            preferences: { ...this.preferences }
+            preferences
         };
     }
 }

@@ -1,10 +1,20 @@
-import { renderBoard } from './board.js?v=17';
-import { createInputController } from './input.js?v=12';
+import { renderBoard } from './board.js?v=25';
+import { createInputController } from './input.js?v=19';
 import { loadSymbolSheet, renderSymbol, disposeSymbolSheet } from './symbols.js?v=12';
-import { createEffectsController, effectBadges } from './effects.js?v=17';
-import { mountLayout } from './layout.js?v=13';
-import { mountTwitchSettings } from './twitch.js?v=15';
+import { createEffectsController, renderEffectIcons } from './effects.js?v=25';
+import { mountLayout } from './layout.js?v=25';
+import { mountTwitchSettings } from './twitch.js?v=28';
+import { mountHostMenu } from './host-menu.js?v=24';
 import { createEventBindings } from './events.js?v=12';
+
+function fillSelect(select, options, value) {
+    const signature = JSON.stringify(options);
+    if (select.dataset.options !== signature) {
+        select.replaceChildren(...options.map(([v, label]) => new Option(label, v)));
+        select.dataset.options = signature;
+    }
+    select.value = value ?? '';
+}
 
 /**
  * @typedef {object} GameUIOptions
@@ -77,110 +87,84 @@ export function mountGame(root, { store, config, network }) {
         if (cell && Number(cell.dataset.cellIndex) !== config.runtime.selectedCell) input.selectCell(Number(cell.dataset.cellIndex));
     });
     bind(document, 'keydown', (e) => {
-        input.handleKeydown(e);
-        if (e.defaultPrevented && e.key.startsWith('Arrow')) $('own-board').querySelector(`[data-cell-index="${config.runtime.selectedCell}"]`)?.focus();
+        if (input.handleKeydown(e) === 'navigate') $('own-board').querySelector(`[data-cell-index="${config.runtime.selectedCell}"]`)?.focus();
     });
     bind($('number-pad'), 'click', (e) => {
         const key = e.target.closest('[data-value]');
         if (key) input.chooseValue(Number(key.dataset.value));
     });
     bind($('erase-value'), 'click', () => input.enterValue(''));
-    bind($('notes-mode'), 'click', () => config.setPreference('notesMode', !config.preferences.notesMode));
+    bind($('notes-mode'), 'click', input.toggleNotes);
     bind($('show-errors'), 'click', () => config.setPreference('showErrors', !config.preferences.showErrors));
     bind($('digit-first'), 'click', () => config.setPreference('digitFirstMode', !config.preferences.digitFirstMode));
     bind($('difficulty'), 'change', (e) => config.setPreference('difficulty', e.target.value));
     bind($('board-size'), 'change', (e) => config.setPreference('size', Number(e.target.value)));
     bind($('generate-board'), 'click', () => network.requestBoardGeneration(config.preferences.difficulty, config.preferences.size));
-    bind($('opponent-list'), 'click', (e) => {
-        const button = e.target.closest('[data-opponent]');
-        if (button) config.setPreference('selectedOpponent', button.dataset.opponent);
-    });
-    const fillSelect = (el, options, value) => {
-        const signature = JSON.stringify(options);
-        if (el.dataset.options !== signature) {
-            el.replaceChildren(...options.map(([v, label]) => new Option(label, v)));
-            el.dataset.options = signature;
-        }
-        el.value = value ?? '';
-    };
-    let opponent = null;
-    const effectNames = new Set();
+    function fillBoardOptions(size, difficulty, choice) {
+        const sizes = store.catalog.sizes.map((n) => [String(n), `${n} × ${n}`]);
+        const levels = store.catalog.difficulties.map((d) => [d.value, d.label]);
+        if (config.isHost) levels.unshift(['', 'Не задано']);
+        fillSelect(size, sizes, choice.size);
+        fillSelect(difficulty, levels, choice.difficulty);
+    }
+    const renderHostMenu = mountHostMenu(root, { store, config, network, bind, fillBoardOptions });
     const effects = createEffectsController({ now: () => Date.now() + config.runtime.clockOffset, onChange: () => render() });
-    const participantButtons = new Map();
     const layout = mountLayout(root);
+    const opponents = new Map();
+    let panelSequence = 0;
+    function createOpponent(name) {
+        const panel = $('opponent-template').content.firstElementChild.cloneNode(true);
+        panel.id = `opponent-panel-${++panelSequence}`;
+        panel.setAttribute('aria-label', `Соперник ${name}`);
+        panel.querySelector('.player-name').textContent = name;
+        const handle = panel.querySelector('.panel-drag-handle');
+        handle.title = `Переместить доску игрока ${name}`;
+        handle.setAttribute('aria-label', handle.title);
+        return {
+            panel, frame: panel.querySelector('.board-frame'), timer: panel.querySelector('time'),
+            progress: panel.querySelector('.opponent-progress'), icons: panel.querySelector('.opponent-effects'),
+            rendered: []
+        };
+    }
     const updateTimers = () => {
         const now = Date.now() + config.runtime.clockOffset;
         $('own-timer').textContent = formatElapsed(store.getBoard(config.username), now);
-        $('opponent-timer').textContent = formatElapsed(opponent, now);
-        for (const [name, button] of participantButtons) {
-            const board = store.getBoard(name);
-            button.querySelector('time').textContent = formatElapsed(board, now);
-            const badges = effectBadges(board, effects.activeFor(name, board.generationId), store.catalog.bonuses ?? [], now);
-            const host = button.querySelector('.opponent-effects'), signature = JSON.stringify(badges);
-            if (host.dataset.badges !== signature) {
-                host.replaceChildren(...badges.map((b) => {
-                    const span = document.createElement('span');
-                    span.className = 'effect-badge';
-                    span.textContent = b.text;
-                    span.setAttribute('aria-label', b.label);
-                    span.title = b.label;
-                    return span;
-                }));
-                host.dataset.badges = signature;
-            }
-            host.hidden = !badges.length;
+        for (const [name, view] of opponents) {
+            view.timer.textContent = formatElapsed(store.getBoard(name), now);
         }
     };
     function render() {
         const own = store.getBoard(config.username) ?? emptyBoard(config.username);
         const others = store.getBoards().filter((b) => b.name !== config.username);
-        const names = new Set([own, ...others].map((b) => b.name));
-        for (const name of effectNames) if (!names.has(name)) {
+        const names = new Set(others.map((b) => b.name));
+        for (const [name, view] of opponents) if (!names.has(name)) {
             effects.reconcile({ name, generationId: null, activeEffects: [] });
-            effectNames.delete(name);
+            layout.removeOpponent(view.panel);
+            opponents.delete(name);
         }
-        for (const board of [own, ...others]) {
-            effects.reconcile(board);
-            effectNames.add(board.name);
-        }
-        opponent = others.find((b) => b.name === config.preferences.selectedOpponent) ?? others[0] ?? null;
+        effects.reconcile(own);
         config.runtime.bonusCatalog = store.catalog.bonuses ?? [];
         const highlightValue = config.preferences.digitFirstMode ? config.runtime.forcedValue : null;
         const now = Date.now() + config.runtime.clockOffset;
         renderBoard($('own-board'), own, { config, selectedCell: config.runtime.selectedCell, highlightValue, effects: effects.activeFor(own.name, own.generationId), now });
-        if (opponent) renderBoard($('opponent-board'), opponent, { config, effects: effects.activeFor(opponent.name, opponent.generationId), now });
-        $('opponent-panel').hidden = !opponent;
-        $('play-layout').classList.toggle('is-solo', !opponent);
-        $('opponent-name').textContent = opponent?.name ?? 'Игроки комнаты';
-        const activeNames = new Set(others.map((board) => board.name));
-        for (const [name, button] of participantButtons) if (!activeNames.has(name)) {
-            button.remove();
-            participantButtons.delete(name);
-        }
         for (const board of others) {
-            let button = participantButtons.get(board.name);
-            if (!button) {
-                button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'opponent-choice';
-                button.dataset.opponent = board.name;
-                const name = document.createElement('span');
-                name.className = 'opponent-choice-name';
-                name.textContent = board.name;
-                const count = document.createElement('span');
-                count.className = 'opponent-choice-progress';
-                const time = document.createElement('time');
-                const badges = document.createElement('span');
-                badges.className = 'opponent-effects';
-                button.append(name, count, time, badges);
-                participantButtons.set(board.name, button);
-                $('opponent-list').append(button);
+            effects.reconcile(board);
+            const active = effects.activeFor(board.name, board.generationId);
+            const view = opponents.get(board.name) ?? createOpponent(board.name);
+            // Local input changes frequently and should not repaint every opponent's cells.
+            const inputs = [board, config.runtime.symbolSheet, config.preferences.showErrors, store.catalog.bonuses, ...active];
+            if (inputs.length !== view.rendered.length || inputs.some((item, i) => item !== view.rendered[i])) {
+                renderBoard(view.frame, board, { config, effects: active, now });
+                renderEffectIcons(view.icons, board, active, config.runtime.bonusCatalog);
+                view.progress.textContent = progress(board);
+                view.rendered = inputs;
             }
-            button.setAttribute('aria-pressed', String(board.name === opponent?.name));
-            button.querySelector('.opponent-choice-progress').textContent = progress(board);
+            if (!opponents.has(board.name)) {
+                opponents.set(board.name, view);
+                layout.addOpponent(view.panel);
+            }
         }
         $('own-progress').textContent = progress(own);
-        $('opponent-progress').textContent = progress(opponent);
         renderNumberPad($('number-pad'), { config, input });
         const erase = $('erase-value'), canErase = input.canEnter();
         erase.classList.toggle('is-unavailable', !canErase);
@@ -189,16 +173,24 @@ export function mountGame(root, { store, config, network }) {
             $(id).setAttribute('aria-pressed', String(config.preferences[prop]));
             $(id).disabled = !own.generationId || config.runtime.status === 'closed' || id !== 'show-errors' && Boolean(own.completed);
         }
-        fillSelect($('difficulty'), (store.catalog.difficulties ?? []).map((d) => [d.value, d.label]), config.preferences.difficulty);
-        fillSelect($('board-size'), (store.catalog.sizes ?? []).map((n) => [String(n), `${n} × ${n}`]), String(config.preferences.size));
-        $('generate-board').disabled = !config.runtime.ready || config.runtime.pending || !store.catalog.difficulties?.length;
+        renderHostMenu(own, others);
+        $('generation-panel').hidden = !config.runtime.ready || Boolean(config.runtime.hostName);
+        $('host-waiting').hidden = !config.runtime.hostName || config.isHost || Boolean(own.generationId);
+        if (!config.runtime.hostName) {
+            fillBoardOptions($('board-size'), $('difficulty'), config.preferences);
+            $('generate-board').disabled = config.generationBusy || !store.catalog.difficulties.length;
+        }
         $('connection-status').dataset.status = config.runtime.status;
         $('connection-status').textContent = { connecting: 'Подключение…', connected: config.runtime.ready ? 'В комнате' : 'Загружаем поле…', offline: 'Нет связи', closed: 'Соединение закрыто' }[config.runtime.status];
-        const message = config.runtime.message || config.runtime.imageMessage || config.local.persistenceError || (config.runtime.ready && !store.catalog.difficulties?.length ? 'Пока нет доступных сложностей. Добавьте задачи на сервере.' : '');
-        $('game-message').textContent = message;
-        $('game-message').hidden = !message;
+        const notice = {
+            offline: 'Связь прервалась. Восстанавливаем соединение…',
+            closed: 'Соединение закрыто. Войдите в комнату заново.'
+        }[config.runtime.status] ?? '';
+        for (const banner of [$('game-message'), $('settings-message')]) {
+            if (banner.textContent !== notice) banner.textContent = notice;
+            banner.hidden = !notice;
+        }
         updateTimers();
-        layout.refreshParticipants(Boolean(opponent));
     }
     const unsubscribeStore = store.subscribe(render), unsubscribeConfig = config.subscribe(render);
     const disposeSettings = mountSettings(root, { config, store });
@@ -214,10 +206,17 @@ export function mountGame(root, { store, config, network }) {
         disposeTwitch();
         effects.dispose();
         layout.dispose();
+        for (const { panel } of opponents.values()) panel.remove();
         clearInterval(timer);
         disposeBindings();
     } };
 }
+function shortcutLabel(key) {
+    if (key === 'Control') return 'Ctrl';
+    if (key === ' ') return 'Пробел';
+    return key.length === 1 ? key.toUpperCase() : key;
+}
+
 /**
  * @param {HTMLElement} root
  * @param {Pick<GameUIOptions, 'config' | 'store'>} options
@@ -227,16 +226,45 @@ function mountSettings(root, { config, store }) {
     const $ = (id) => root.querySelector(`#${id}`), dialog = $('settings-dialog');
     const { bind, dispose: disposeBindings } = createEventBindings();
     let disposed = false, selectionVersion = 0, loadVersion = 0, sheet = null, lastSource, loadingSource;
-    bind($('open-menu'), 'click', () => {
+    const changeKey = $('change-notes-key'), keyLabel = $('notes-key');
+    let listening = false;
+    function listenForKey(active) {
+        listening = active;
+        changeKey.textContent = active ? 'Отмена' : 'Изменить';
+        $('notes-key-hint').textContent = active ? 'Нажмите нужную клавишу.' : 'Одно нажатие переключает ввод чисел и заметок.';
+    }
+    bind(changeKey, 'click', () => {
+        changeKey.focus();
+        listenForKey(!listening);
+    });
+    bind(changeKey, 'blur', () => listenForKey(false));
+    bind(changeKey, 'keydown', (event) => {
+        // A held Enter must not activate the button again after assignment.
+        if (!listening && !event.repeat) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        config.setNotesKey(event);
+        listenForKey(false);
+    });
+    listenForKey(false);
+    function openSettings() {
         dialog.showModal();
         config.runtime.menuOpen = true;
         config.emit();
+    }
+    bind($('open-menu'), 'click', () => {
+        openSettings();
+        dialog.scrollTop = 0;
+    });
+    bind($('open-twitch'), 'click', () => {
+        openSettings();
+        $('twitch-channel').focus({ preventScroll: true });
+        $('twitch-heading').scrollIntoView({ block: 'start' });
     });
     bind($('close-menu'), 'click', () => dialog.close());
     bind(dialog, 'close', () => {
         config.runtime.menuOpen = false;
         config.emit();
-        $('open-menu').focus();
     });
     bind(dialog, 'click', (e) => {
         if (e.target === dialog && e.clientX > dialog.getBoundingClientRect().right) dialog.close();
@@ -279,14 +307,11 @@ function mountSettings(root, { config, store }) {
             }
             lastSource = source;
             loadingSource = undefined;
-            config.runtime.imageMessage = '';
             showSheet(next);
         } catch {
             if (disposed || version !== loadVersion) return;
             loadingSource = undefined;
             lastSource = source;
-            config.runtime.imageMessage = 'Не удалось открыть изображение. Выберите другой файл или набор.';
-            config.emit();
         }
     };
     bind($('symbol-preset'), 'change', (e) => {
@@ -305,31 +330,22 @@ function mountSettings(root, { config, store }) {
             if (disposed || version !== selectionVersion) return;
             config.local.sprite = file;
             config.local.symbolSource = 'custom';
-            config.runtime.imageMessage = '';
             config.local.saveNotes();
             await config.local.saveSprite(file);
         } catch {
-            if (!disposed && version === selectionVersion) {
-                config.runtime.imageMessage = 'Не удалось открыть файл как изображение. Предыдущее оформление сохранено.';
-                config.emit();
-            }
+            // Keep the previous symbol sheet when the selected file cannot be decoded.
         } finally {
             e.target.value = '';
         }
     });
     function update() {
+        const label = shortcutLabel(config.runtime.notesKey.key);
+        if (keyLabel.textContent !== label) keyLabel.textContent = label;
         if ($('symbol-preview').dataset.size !== String(store.getBoard(config.username)?.size ?? 9)) preview();
-        const message = config.runtime.message || config.runtime.imageMessage || config.local.persistenceError;
-        $('settings-message').textContent = message;
-        $('settings-message').hidden = !message;
         const presets = store.catalog.symbolPresets ?? [];
         const options = [...presets.map((p) => [p.id, p.label]), ...config.local.sprite ? [['custom', 'Мой файл']] : []];
-        const signature = JSON.stringify(options);
-        if ($('symbol-preset').dataset.options !== signature) {
-            $('symbol-preset').replaceChildren(...options.map(([v, label]) => new Option(label, v)));
-            $('symbol-preset').dataset.options = signature;
-        }
-        $('symbol-preset').value = config.local.symbolSource === 'custom' && config.local.sprite ? 'custom' : config.preferences.symbolPresetId;
+        const custom = config.local.symbolSource === 'custom' && config.local.sprite;
+        fillSelect($('symbol-preset'), options, custom ? 'custom' : config.preferences.symbolPresetId);
         $('symbol-file-name').textContent = config.local.sprite?.name ?? (config.local.sprite ? 'Ваше изображение сохранено в браузере' : '');
         void refreshSymbols();
     }

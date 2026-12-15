@@ -1,3 +1,5 @@
+import secrets
+
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 
@@ -6,10 +8,15 @@ from .forms import JoinLobbyForm
 
 def join_lobby(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
-        form = JoinLobbyForm(request.POST)
+        host_token = request.session.get("sudoku_v2_host_token", "")
+        form = JoinLobbyForm(request.POST, host_token=host_token)
         if form.is_valid():
-            request.session["sudoku_v2_room"] = form.cleaned_data["room_name"]
-            request.session["sudoku_v2_username"] = form.cleaned_data["username"]
+            data = form.cleaned_data
+            request.session["sudoku_v2_room"] = data["room_name"]
+            request.session["sudoku_v2_username"] = data["username"]
+            request.session["sudoku_v2_host_mode"] = data["host_mode"]
+            if data["host_mode"] and not host_token:
+                request.session["sudoku_v2_host_token"] = secrets.token_urlsafe(32)
             return redirect("sudoku_v2:lobby")
     else:
         form = JoinLobbyForm(

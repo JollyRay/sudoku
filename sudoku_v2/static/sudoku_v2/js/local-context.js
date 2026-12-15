@@ -14,26 +14,18 @@ export class LocalContext {
         this.generationId = undefined;
         this.notes = {};
         this.sprite = null;
-        this.symbolSource = 'preset';
-        this.persistenceError = '';
-        try {
-            const saved = JSON.parse(this.storage?.getItem(this.key) ?? 'null');
-            this.symbolSource = saved?.symbolSource === 'custom' ? 'custom' : 'preset';
-        } catch {
-            this.fail();
-        }
+        this.symbolSource = this.readSettings()?.symbolSource === 'custom' ? 'custom' : 'preset';
     }
-    fail() {
-        this.persistenceError = 'Браузер не смог сохранить настройки. После перезагрузки они могут потеряться.';
+    readSettings() {
+        try {
+            return JSON.parse(this.storage?.getItem(this.key) ?? 'null');
+        } catch {
+            return null;
+        }
     }
     loadNotes(generationId, size = 9) {
         if (this.generationId === generationId && this.boardSize === size) return;
-        let saved = null;
-        try {
-            saved = JSON.parse(this.storage?.getItem(this.key) ?? 'null');
-        } catch {
-            this.fail();
-        }
+        const saved = this.readSettings();
         this.generationId = generationId;
         this.boardSize = size;
         this.notes = {};
@@ -48,10 +40,9 @@ export class LocalContext {
     }
     saveNotes() {
         try {
-            if (!this.storage) throw new Error('Storage unavailable');
-            this.storage.setItem(this.key, JSON.stringify({ generationId: this.generationId, notes: this.notes, symbolSource: this.symbolSource }));
+            this.storage?.setItem(this.key, JSON.stringify({ generationId: this.generationId, notes: this.notes, symbolSource: this.symbolSource }));
         } catch {
-            this.fail();
+            // Notes remain available in memory when storage is disabled or full.
         }
         this.onChange();
     }
@@ -74,8 +65,6 @@ export class LocalContext {
                 request.onerror = () => reject(request.error);
             });
         } catch {
-            this.fail();
-            this.onChange();
             return null;
         }
     }
@@ -91,7 +80,7 @@ export class LocalContext {
                 transaction.onabort = () => reject(transaction.error);
             });
         } catch {
-            this.fail();
+            // The current session can still use the in-memory sprite.
         }
         this.onChange();
     }

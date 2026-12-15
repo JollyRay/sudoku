@@ -1,7 +1,11 @@
 import { canonicalIndex, displayPosition } from './geometry.js?v=12';
+
 export function createInputController({ store, config, sendCellValue }) {
     const ownBoard = () => store.getBoard(config.username);
     let generationId = ownBoard()?.generationId;
+    function toggleNotes() {
+        config.setPreference('notesMode', !config.preferences.notesMode);
+    }
     function boardEditable() {
         const b = ownBoard();
         return Boolean(b?.generationId && !b.completed && !b.requiresGeneration && config.runtime.status !== 'closed' && !config.runtime.pending);
@@ -62,7 +66,15 @@ export function createInputController({ store, config, sendCellValue }) {
         return sendCellValue(config.username, b.generationId, index, value);
     }
     function handleKeydown(event) {
-        if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.isComposing || config.runtime.menuOpen || event.target?.closest?.('input,select,textarea,[contenteditable="true"],dialog[open]')) return;
+        if (event.defaultPrevented || event.isComposing || config.runtime.menuOpen || event.target?.closest?.('input,select,textarea,[contenteditable="true"],dialog[open]')) return;
+        const { key, code } = config.runtime.notesKey;
+        if (code ? event.code === code : event.key === key) {
+            if (!boardEditable()) return;
+            event.preventDefault();
+            if (!event.repeat) toggleNotes();
+            return;
+        }
+        if (event.ctrlKey || event.altKey || event.metaKey) return;
         const board = ownBoard(), size = board?.size ?? 9;
         const deltas = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
         if (event.key in deltas) {
@@ -70,6 +82,7 @@ export function createInputController({ store, config, sendCellValue }) {
             const current = Math.min(size ** 2 - 1, config.runtime.selectedCell ?? 0);
             const { row, col } = displayPosition(current, size, board?.rowOrder, board?.columnOrder), [dr, dc] = deltas[event.key];
             selectCell(canonicalIndex(Math.max(0, Math.min(size - 1, row + dr)), Math.max(0, Math.min(size - 1, col + dc)), size, board?.rowOrder, board?.columnOrder));
+            return 'navigate';
         } else if (event.key === '0' || event.key === 'Backspace' || event.key === 'Delete') {
             event.preventDefault();
             enterValue('');
@@ -86,6 +99,7 @@ export function createInputController({ store, config, sendCellValue }) {
         activateCell,
         chooseValue,
         enterValue,
+        toggleNotes,
         handleKeydown,
         canEnter,
         canChooseValue,
