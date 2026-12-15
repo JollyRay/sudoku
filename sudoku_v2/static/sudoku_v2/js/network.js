@@ -94,6 +94,14 @@ export function connectWebsocket({
         for (const request of sentEdits.values()) clearTimeout(request.timer);
         sentEdits.clear();
     };
+    // Use the accepted board revision, since a late snapshot can be ignored.
+    const unsubscribeBoard = store.subscribe(() => {
+        if (!sentEdits.size) return;
+        const generationId = store.getBoard(config.username)?.generationId;
+        for (const [id, request] of sentEdits) {
+            if (request.generationId !== generationId) finishEdit(id);
+        }
+    });
     const connectionFailed = () => {
         clearRequests();
         status('offline');
@@ -210,7 +218,7 @@ export function connectWebsocket({
                 try {
                     const requestId = ++editSequence;
                     send('set_value', { boardName, generationId, cellIndex, value, requestId });
-                    sentEdits.set(requestId, { edit, timer: startTimer() });
+                    sentEdits.set(requestId, { edit, generationId, timer: startTimer() });
                 } catch {
                     connectionFailed();
                 }
@@ -230,6 +238,7 @@ export function connectWebsocket({
             clearRequests();
             rejectTwitch();
             unsubscribe();
+            unsubscribeBoard();
             socket?.close();
         }
     };
